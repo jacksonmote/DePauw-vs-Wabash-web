@@ -141,7 +141,7 @@ def test_it_covers_every_topic_the_fans_need(site):
     t = text_of(how(site))
     for word in ("Where the data comes from", "What is counted", "Doubleheaders", "date not recorded",
                  "Disputed games", "DePauw’s version counts", "Rulings", "Last checked", "Data last changed",
-                 "GitHub can start a scheduled run late", "Report a data error", "held", "old version",
+                 "GitHub can start a scheduled run late", "Suggest a correction", "held", "old version",
                  "all-male college", "multi-team events"):
         assert word in t or word.lower() in t.lower(), word
 

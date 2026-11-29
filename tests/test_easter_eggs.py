@@ -270,7 +270,7 @@ def test_no_page_has_the_footer_comment_or_the_impartiality_note(site):
         assert "supplied the records" not in source and "supplied the developers" not in source
         assert "A note on impartiality" not in source and "The developers were educated correctly." not in source
         assert source.count('<p class="footer-links">') == 1
-        assert source.index("Unofficial fan site") < source.index('class="copyright"')
+        assert source.index("An unofficial fan site") < source.index('class="copyright"')
     for export in ("games.csv", "data/series.json", "data/alumni.json", "data/endowment.json", "site.webmanifest"):
         assert "Only one supplied the developers." not in (site / export).read_text(encoding="utf-8")
 
@@ -346,7 +346,7 @@ def test_rendered_assets_exist_and_heist_link_works_for_either_bell_holder(site,
     block = render.bell_block(games)
     assert 'href="bell-heist/" aria-label="A little Bell business"' in block
     parsed = BeautifulSoup(block, "html.parser")
-    assert parsed.select_one(".bell-holder strong").get_text(strip=True).startswith(f"{holder} has held the Bell")
+    assert parsed.select_one(".bell-holder strong").get_text(strip=True)== f"{holder} holds the Bell."
     for asset in ("easter-bell.svg", "easter-paw.svg", "easter-tiger.svg", "easter-eggs.js"):
         assert (site / asset).read_bytes() == (ROOT / "static" / asset).read_bytes()
     assert render.bell_block([]) == ""

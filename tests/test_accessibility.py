@@ -296,7 +296,7 @@ def test_every_chart_says_in_words_what_the_colors_and_positions_mean(site):
 
 
 def test_an_accessible_name_always_starts_with_the_visible_text(site):
-    """WCAG 2.5.3 Label in Name: someone who says what they see ("click Source 1") reaches the control. Any link,
+    """WCAG 2.5.3 Label in Name: someone who says what they see ("click DePauw history") reaches the control. Any link,
     button or summary with both visible text and an aria-label keeps the visible text at the start of the label."""
     seen = 0
     for name, page in each_page(site):
@@ -317,7 +317,7 @@ def test_links_that_repeat_on_every_card_say_which_card_they_belong_to(site):
     for card in home.select("article.sport"):
         sport = card.find("h2").get_text(strip=True).lower()
         links = card.select("p.source a")
-        assert [a.get_text() for a in links][-1] == "Report a data error"
+        assert [a.get_text() for a in links][-1] == render.CORRECTION_LINK == "Suggest a correction"
         assert [a["aria-label"] for a in links] == [f"{a.get_text()}: {sport}" for a in links]
     assert home.select_one("#mens-basketball p.source a")["aria-label"] == "DePauw history: men’s basketball"
     reports = alumni_page.select("p.alumni-report a")
@@ -563,7 +563,7 @@ def test_every_footer_links_to_the_page_right_after_privacy_and_the_page_does_no
     links = soup(site, name).find("footer", class_="site-footer").find("p", class_="footer-links")
     items = [(el.name, el.get_text(), el.get("href"), el.get("aria-current")) for el in links.find_all(["a", "span"])]
     labels = [text for _, text, _, _ in items]
-    assert labels[-3:] == ["Privacy", "Accessibility", "Built in the open: code and data on GitHub"]
+    assert labels[-3:] == ["Privacy", "Accessibility", "Code and data on GitHub"]
     assert labels[:-3] in ([], ["How the numbers work"])
     assert " · ".join(labels) == links.get_text()                   # the same separator between every item
     item = items[-2]

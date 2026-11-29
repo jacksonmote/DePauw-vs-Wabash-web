@@ -48,7 +48,7 @@ def test_a_card_has_the_scoreboard_a_lead_line_and_two_groups_with_every_old_lab
     assert c.find("div", class_="board board-sport")
     assert re.findall(r'class="seg (seg-[dtw]) (w-\d+)"', str(c.find("div", class_="rbar-board"))) == [
         ("seg-d", "w-60"), ("seg-t", "w-20"), ("seg-w", "w-20")]                 # 3 wins, 1 tie, 1 loss of 5
-    assert c.find("p", class_="lead-line").get_text() == "DePauw leads the series by 2 wins."
+    assert c.find("p", class_="lead-line").get_text() == "DePauw leads by 2."
     groups = {h.get_text(): [dt.get_text() for dt in h.parent.find_all("dt")] for h in c.select(".groups h3")}
     assert groups["Latest and next"] == ["Most recent"]
     assert groups["The series"] == ["Current streak", "Records since", "Games played", "Total points"]
@@ -61,8 +61,8 @@ def test_the_lead_line_is_computed_from_the_record(tmp_path):
     even = sport("mens-basketball", "Men's Basketball", [game("2024-02-01", "W", 3, 2), game("2025-02-01", "L", 2, 3)])
     _, html = build(tmp_path, {"football": ahead, "mens-lacrosse": behind, "mens-basketball": even})
     lines = {k: card_of(html, k).find("p", class_="lead-line").get_text() for k in ("football", "mens-lacrosse", "mens-basketball")}
-    assert lines == {"football": "DePauw leads the series by 1 win.", "mens-lacrosse": "Wabash leads the series by 2 wins.",
-                     "mens-basketball": "The series is even."}
+    assert lines == {"football": "DePauw leads by 1.", "mens-lacrosse": "Wabash leads by 2.",
+                     "mens-basketball": "The series is tied."}
 
 
 def test_card_headings_keep_their_levels_and_anchors(tmp_path):

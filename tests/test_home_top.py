@@ -1,5 +1,5 @@
 """The top of the home page: the scoreboard with its record bar, the Monon Bell strip, the next meeting with the
-Bell-week countdown, the summary sentence and the "Jump to a sport" list.
+Bell-week countdown, the summary and the "Jump to a sport" list.
 
 Exact numbers come from the small made-up series in test_render.py and a fixed `now`; the real data is used only for
 rules that always hold."""
@@ -30,6 +30,73 @@ def eastern(y, m, d, hh=12, mm=0):
 
 def soup(html):
     return BeautifulSoup(html, "html.parser")
+
+
+# --- the lines the maintainer wrote, and what they say for other records -------------------------------------------
+
+def totals(depauw, wabash, ties):
+    return {"depauw_wins": depauw, "wabash_wins": wabash, "ties": ties, "games_played": depauw + wabash + ties}
+
+
+@pytest.mark.parametrize("record, standing", [
+    ((538, 357, 20), "DePauw leads 538–357–20."), ((357, 538, 20), "Wabash leads 538–357–20."),
+    ((400, 400, 20), "The series is tied 400–400–20."), ((12, 0, 0), "DePauw leads 12–0–0."),
+    ((1204, 357, 20), "DePauw leads 1,204–357–20.")])
+def test_the_home_description_names_the_leader_with_the_leaders_wins_first(record, standing):
+    text = render.home_description(totals(*record), 7, "1888")
+    assert text == f"Every men’s game DePauw and Wabash have played since 1888, in seven sports. {standing}"
+    assert len(text) <= 155                                     # a search result shows it whole
+
+
+def test_the_home_description_counts_the_sports_in_words_and_never_types_a_number_in():
+    assert render.home_description(totals(2, 1, 0), 1, "2015").startswith(
+        "Every men’s game DePauw and Wabash have played since 2015, in one sport. ")
+    assert ", in twelve sports. " in render.home_description(totals(2, 1, 0), 12, "1888")
+    assert ", in 13 sports. " in render.home_description(totals(2, 1, 0), 13, "1888")
+    assert render.home_description(totals(0, 0, 0), 2, None) == (
+        "Every men’s game DePauw and Wabash have played, in two sports. The series is tied 0–0–0.")
+
+
+def test_the_line_under_the_scoreboard_is_games_sports_and_the_first_year():
+    assert render.overall_meta(totals(538, 357, 20), 7, "1888") == "915 games · 7 sports · since 1888"
+    assert render.overall_meta(totals(1, 0, 0), 1, "2015") == "1 game · 1 sport · since 2015"
+    assert render.overall_meta(totals(0, 0, 0), 2, None) == "0 games · 2 sports"
+
+
+def test_the_first_year_is_the_oldest_game_of_any_sport_and_an_undated_game_counts_by_its_season():
+    dated = {"games": [{"date": "1890-11-22", "season": "1890"}, {"date": "2026-11-14", "season": "2026"}]}
+    undated = {"games": [{"date": "1888-01-01", "season": "1887-88", "date_known": False}]}
+    assert render.first_year({"football": dated}) == "1890"
+    assert render.first_year({"football": dated, "baseball": undated}) == "1888"       # the year the season ended
+    assert render.first_year({"football": {"games": []}}) is None
+
+
+def bell_counts(depauw, wabash, ties, **more):
+    return {"depauw": depauw, "wabash": wabash, "ties": ties, "holder": "DePauw", "since": 2022, "held_games": 5,
+            "held_wins": 5, "held_ties": 0, **more}
+
+
+@pytest.mark.parametrize("counts, text", [
+    ((44, 44, 6), "Since 1932: 44 wins each, 6 ties."), ((44, 44, 0), "Since 1932: 44 wins each."),
+    ((1, 1, 1), "Since 1932: 1 win each, 1 tie."), ((45, 44, 6), "Since 1932: DePauw leads 45–44, 6 ties."),
+    ((44, 46, 1), "Since 1932: Wabash leads 46–44, 1 tie."), ((3, 1, 0), "Since 1932: DePauw leads 3–1.")])
+def test_the_bell_strip_says_the_record_as_a_sentence(counts, text):
+    assert render.bell_since_text(bell_counts(*counts)) == text
+    assert text.startswith(f"Since {render.facts.BELL_START}: ")
+
+
+@pytest.mark.parametrize("held, text", [
+    ({"held_games": 5, "held_wins": 5, "held_ties": 0}, "5 straight wins, since 2022"),
+    ({"held_games": 1, "held_wins": 1, "held_ties": 0}, "1 win, since 2022"),
+    ({"held_games": 6, "held_wins": 5, "held_ties": 1}, "6 games: 5 wins and 1 tie, since 2022")])
+def test_the_holders_run_reads_the_same_on_the_strip_and_the_football_card(held, text):
+    b = bell_counts(44, 44, 6, **held)
+    assert render.bell_run_text(b) == text
+    strip = soup(render.bell_now_html(b))
+    assert strip.get_text() == f"DePauw holds the Bell. {text}."               # what a screen reader says: two sentences
+    for hidden in strip.select(".sr-only"):
+        hidden.decompose()
+    assert strip.get_text(" ", strip=True) == f"DePauw holds the Bell {text}"   # what is on screen: a headline and a line
 
 
 # --- record bar widths --------------------------------------------------------------------------------------------
@@ -76,7 +143,7 @@ def test_the_board_reads_wins_ties_wins_with_the_record_bar_as_its_bottom_strip(
     assert board.select_one(".board-num").get_text() == "5"
     assert board.find_all(recursive=False)[-1]["class"][0] == "rbar"                 # the bar closes the board
     assert re.findall(r"w-(\d+)", str(board.select_one(".rbar"))) == ["72", "14", "14"]
-    assert "7 games across 2 sports" in html and '<h2 id="overall-h">All head-to-head sports</h2>' in html
+    assert '<p class="overall-meta">7 games · 2 sports · since 1999</p>' in html and '<h2 id="overall-h">All head-to-head sports</h2>' in html
 
 
 def test_the_board_has_no_ties_column_when_there_are_no_ties():
@@ -118,8 +185,10 @@ def test_the_bell_strip_names_the_holder_the_run_and_the_record(tmp_path):
     strip = soup(html).select_one("section.bell-strip")
     text = strip.get_text(" ", strip=True)
     assert strip.h2.get_text() == "The Monon Bell"
-    assert "holds the Bell since" in text and "Bell record since 1932:" in text
-    assert "DePauw 3" in text and "Wabash 1" in text and "1 tie" in text           # the five made-up games, all Bell era
+    lines = [p.get_text() for p in strip.find_all("p")]                            # the five made-up games, all Bell era
+    assert lines == ["DePauw holds the Bell. 3 straight wins, since 2002.", "Since 1932: DePauw leads 3–1, 1 tie.",
+                     "The Bell’s story · Year by year"]
+    assert [s.get_text() for s in strip.select(".bell-now .sr-only")] == [".", "."]   # the two full stops are for screen readers
 
 
 def test_no_bell_strip_without_a_football_bell_era(tmp_path):
@@ -142,11 +211,11 @@ def test_the_jump_list_has_one_row_per_sport_linking_to_its_card(tmp_path):
     assert football_row.select_one(".sr-only").get_text() == "DePauw 3, Wabash 1, 1 tie"
     assert football_row.select_one(".jl").get_text() == "DePauw leads"
     assert rows[1].select_one(".jr").get_text() == "2–0–0" and "w-100" in str(rows[1])
-    assert doc.select_one("nav.jumps .jump-hint").get_text() == "Records read DePauw–Wabash–ties."
+    assert doc.select_one("nav.jumps .jump-hint").get_text() == "Records show DePauw wins, Wabash wins, ties."
 
 
 def test_an_even_sport_says_even():
-    assert render.lead_label({"depauw_wins": 4, "wabash_wins": 4, "ties": 1}) == "Even"
+    assert render.lead_label({"depauw_wins": 4, "wabash_wins": 4, "ties": 1}) == "Tied"
     assert render.lead_label({"depauw_wins": 4, "wabash_wins": 5, "ties": 0}) == "Wabash leads"
 
 

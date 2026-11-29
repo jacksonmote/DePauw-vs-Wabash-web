@@ -73,21 +73,21 @@ def test_footer_links_both_downloads_and_the_error_report(tmp_path):
     footer = html[html.index('<footer'):]
     assert 'Download the data' in footer
     assert '<a href="data/series.json">series.json</a>' in footer and '<a href="games.csv">games.csv</a>' in footer
-    assert "Report a data error</a>" in footer
+    assert "Suggest a correction</a>" in footer and "Report a data error" not in html
     assert "template=data-correction.yml" in footer
 
 
 def test_each_card_reports_with_its_own_sport_prefilled(tmp_path):
     _, html = build(tmp_path, {"football": football(), "mens-basketball": basketball()})
     card = html[html.index('id="mens-basketball"'):]
-    link = re.search(r'<a href="([^"]+)" aria-label="Report a data error: men’s basketball">Report a data error</a>',
+    link = re.search(r'<a href="([^"]+)" aria-label="Suggest a correction: men’s basketball">Suggest a correction</a>',
                      card).group(1).replace("&amp;", "&")
     url = urlparse(link)
     assert (url.scheme, url.netloc, url.path) == ("https", "github.com", "/jacksonmote/DePauw-vs-Wabash-web/issues/new")
     q = parse_qs(url.query)
     assert q["template"] == ["data-correction.yml"] and q["sport"] == ["Men’s Basketball"]
     assert q["title"] == ["Data correction: Men’s Basketball"]
-    assert html.count("Report a data error</a>") == 3   # two cards and the footer
+    assert html.count("Suggest a correction</a>") == 3  # two cards and the footer
 
 
 def test_the_footer_report_link_does_not_prefill_a_sport():

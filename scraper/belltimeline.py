@@ -6,7 +6,7 @@ per season) and facts.bell_summary, the same list the home page's Bell strip and
 get their record, holder and streak from (through facts.bell), so the pages cannot disagree. The heist marks come
 from the hand-curated data/bell-heists.json, each linking to its story's card on /heist-details/.
 
-  season_text                one season in words, for screen readers ("1965: Wabash won 16 to 6 and took the Bell")
+  season_text                one season in words, for screen readers ("1965: Wabash won 16–6 and took the Bell")
   grid_html                  the table: a row per decade, a column per final digit of the year
   legend_html, notes_html    what the marks mean; the three things the grid cannot say by itself (the first game's
                              tie, the tie rules, a year without a game), with their source
@@ -28,10 +28,12 @@ import html
 import facts
 import heists
 
-TITLE = "The Monon Bell, year by year"
+TITLE = "The Monon Bell, year by year"       # the page's heading and the words of the how-it-works link to it
+PAGE_TITLE = "The Monon Bell, Year by Year"  # the same name in the <title>, which is written in Title Case
 PATH = "monon-bell/"                       # relative to the site root
-HOME_LINK = "The Bell, year by year"       # the link's words on the home page's Bell strip and the heist history
-HEIST_LINK = "Read the Bell’s heist history"
+HOME_LINK = "The Bell, year by year"       # the link's words on the heist history page
+STRIP_LINK = "Year by year"                # and on the home page's Bell strip, under the heading "The Monon Bell"
+HEIST_LINK = heists.TITLE                  # the link to the heist history has one name everywhere: the page's own
 STYLESHEET = "bell.css"
 LETTERS = {"DePauw": "D", "Wabash": "W"}   # the holder's letter in a cell; the words are in the cell's hidden text
 CELL_CLASSES = {"DePauw": "bt-d", "Wabash": "bt-w", None: "bt-t"}
@@ -67,11 +69,12 @@ def _esc(value) -> str:
 
 
 def score_words(game: dict) -> str:
-    """A game's score for a sentence, the larger number first: "16 to 6", "7 to 7". Empty when no score is recorded."""
+    """A game's score for a sentence, the larger number first, with the en dash every score in prose has
+    (facts.RECORD_DASH): "16–6", "7–7". Empty when no score is recorded."""
     if not facts.has_score(game):
         return ""
     high, low = sorted((facts.num(game["depauw"]), facts.num(game["wabash"])), reverse=True)
-    return f"{high:,} to {low:,}"
+    return f"{high:,}{facts.RECORD_DASH}{low:,}"
 
 
 def season_text(season: dict) -> str:
@@ -84,7 +87,9 @@ def season_text(season: dict) -> str:
         return f"{year}: no game" + (f"; {holder} kept the Bell" if holder else "")
     score = score_words(game)
     if season["result"] == "T":
-        tie = f"{score} tie" if score else "a tie"
+        # a tie reads as it does wherever a result is shown: "Tie 7–7" (facts.TIE_FORMAT)
+        tie = (facts.TIE_FORMAT.format(depauw=f'{facts.num(game["depauw"]):,}', wabash=f'{facts.num(game["wabash"]):,}')
+               if score else "a tie")
         return f"{year}: {tie}, {holder} kept the Bell" if holder else f"{year}: {tie}; neither school held the Bell"
     verb = "took" if season["since"] == year else "kept"      # the hold began with this year's win, or went on
     return f"{year}: {holder} won{' ' + score if score else ''} and {verb} the Bell"
@@ -169,7 +174,7 @@ def notes(seasons: list, overtime_start: int, where: str = "the grid") -> list:
     out = []
     opener = seasons[0]
     if opener["result"] == "T" and opener["holder"] is None:
-        score = score_words(opener["game"]).replace(" to ", "–")
+        score = score_words(opener["game"])
         out.append((str(opener["year"]),
                     f"the first Bell game ended in a {score + ' ' if score else ''}tie. Neither team had won the "
                     "Bell, so it was kept out of sight for the year, and that season counts for neither school."))
@@ -204,7 +209,7 @@ def notes_html(seasons: list, overtime_start: int) -> str:
         return ""
     return ('<ul class="bt-notes">\n' + "\n".join(f"<li>{_esc(label)}: {_esc(text)}</li>" for label, text in found)
             + '\n</ul>\n'
-            f'<p class="bt-source">Source for the first season and the tie rules: {_source_link()}.</p>')
+            f'<p class="bt-source">Sources: {_source_link()} (the first season and the tie rules)</p>')
 
 
 RULES_HEADING = "Monon Bell rules"
@@ -273,8 +278,8 @@ def song_html() -> str:
         f'on {heists.fmt_date(SONG_RECORDED)}. The {video["year"]} video was edited by {_esc(video["editor"])}, then '
         f'{_esc(video["editor_role"])}. <a href="{_esc(video["url"])}">Watch DePauw’s {video["year"]} video of the '
         'song on YouTube</a>.</p>\n'
-        f'<p class="bt-source">Sources: <a href="{_esc(SONG_SOURCE["url"])}">{_esc(SONG_SOURCE["label"])}</a> and '
-        f'the {video["year"]} video’s description on YouTube.</p>\n'
+        f'<p class="bt-source">Sources: <a href="{_esc(SONG_SOURCE["url"])}">{_esc(SONG_SOURCE["label"])}</a> · '
+        f'The {video["year"]} video’s description on YouTube</p>\n'
         '</section>')
 
 

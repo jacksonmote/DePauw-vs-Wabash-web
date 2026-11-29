@@ -16,11 +16,10 @@ import render  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 NOW = dt.datetime(2026, 12, 1, 15, 0, tzinfo=dt.timezone.utc)
-MEN_ONLY = ("Only men’s head-to-head competition is compared: Wabash is an all-male college, and multi-team "
-            "events (cross country, track and field, golf, and swimming invitationals and championships) "
-            "aren’t head-to-head.")
+MEN_ONLY = "Men’s sports only, since Wabash is a men’s college."
+REPO_LINK = "Code and data on GitHub"
 SITE_FEEDBACK = f'<p class="feedback">{render.enhancement_link("Whole site")}.</p>\n'      # the neutral pages: their whole data block
-ATHLETICS_ONLY = ("Data last changed", "series.json", "games.csv", "Report a data error", "depauwtigers.com",
+ATHLETICS_ONLY = ("Data last changed", "series.json", "games.csv", "data-correction.yml", "depauwtigers.com",
                   "sports.wabash.edu", MEN_ONLY, "Last checked")
 
 
@@ -90,19 +89,20 @@ def test_every_page_has_the_shared_lines_in_order_and_links_to_its_own_how_page(
     assert f.count("How the numbers work") == (0 if how is None else 1) and f.count('class="footer-links"') == 1
     if how:
         assert f'<a href="{prefix}{how}">How the numbers work</a>' in f
-    assert f'<a href="{render.REPO_URL}">Built in the open: code and data on GitHub</a>' in f
-    assert f.index("Built in the open") < f.index(render.DISCLAIMER) < f.index("© 2026")
+    assert f'<a href="{render.REPO_URL}">{REPO_LINK}</a>' in f and render.REPO_LINK == REPO_LINK
+    assert f.index(REPO_LINK) < f.index(render.DISCLAIMER) < f.index("© 2026")
+    assert render.DISCLAIMER == "An unofficial fan site, not affiliated with DePauw University or Wabash College."
     assert "impartiality" not in f and "The developers were educated correctly." not in f
     assert "supplied the records" not in f and "supplied the developers" not in f   # the old footer comment is gone
     if how:
         assert (f.index("How the numbers work") < f.index(">Privacy<")
-                < f.index(">Accessibility<") < f.index("Built in the open"))
-    assert policy_links(name) + f'<a href="{render.REPO_URL}">Built in the open' in f
+                < f.index(">Accessibility<") < f.index(REPO_LINK))
+    assert policy_links(name) + f'<a href="{render.REPO_URL}">{REPO_LINK}</a>' in f
     assert f.count(">Privacy<") == 1 and f.count(">Accessibility<") == 1
     assert f.count('aria-current="page"') == (1 if name in ("privacy/index.html", "accessibility/index.html") else 0)
     assert 'class="copyright"' in f[-200:]                       # the copyright is still the last line
     assert f.count(render.DISCLAIMER) == 1
-    assert "Code and data on GitHub" not in f.replace("Built in the open: code and data on GitHub", "")
+    assert f.count(REPO_LINK) == 1 and "Built in the open" not in f
 
 
 @pytest.mark.parametrize("name", PAGES)
@@ -110,6 +110,9 @@ def test_the_mens_note_shows_on_the_athletics_pages_only(site, name):
     f = footer(site, name)
     assert (MEN_ONLY in f) == (PAGES[name][2] in ("athletics", "heists"))
     assert "Only men’s sports are compared because" not in f
+    # What is left out is said once, above the cards on the home page; the footer no longer says it again.
+    assert "multi-team" not in f and "cross country" not in f.lower() and "all-male" not in f
+    assert render.MEN_ONLY == MEN_ONLY
 
 
 @pytest.mark.parametrize("name", [n for n, p in PAGES.items() if p[2] == "athletics"])
@@ -122,7 +125,7 @@ def test_the_athletics_footer_keeps_its_data_block_in_front_of_the_shared_lines(
     assert ('Data from <a href="https://depauwtigers.com/">depauwtigers.com</a> and '
             '<a href="https://sports.wabash.edu/">sports.wabash.edu</a>. Source pages:') in f
     assert f.index('class="sources"') < f.index("How the numbers work") < f.index(MEN_ONLY)
-    assert "alumni.json" not in f and "Records last verified" not in f
+    assert "alumni.json" not in f and "Named graduates last verified" not in f
 
 
 @pytest.mark.parametrize("name", [n for n, p in PAGES.items() if p[2] == "alumni"])
@@ -131,8 +134,9 @@ def test_the_alumni_footer_has_the_alumni_data_block_and_nothing_athletics_only(
     f = footer(site, name)
     endowment = alumni.load_json(ROOT / "data" / "endowment.json", "endowment")
     people = alumni.load_json(ROOT / "data" / "alumni.json", "alumni")
-    verified = max(people["verified_at"], endowment["verified_at"])          # the later of the two files' dates
-    assert curated_line("Records", verified, alumni.fmt_date(verified), alumni.correction_url()) in f
+    verified = people["verified_at"]             # the names' own date; the endowment card carries its figures' date
+    assert curated_line("Named graduates", verified, alumni.fmt_date(verified), alumni.correction_url()) in f
+    assert "Records last verified" not in f
     assert f'<a href="{prefix}data/alumni.json">alumni.json</a>' in f
     assert f'<a href="{prefix}data/endowment.json">endowment.json</a>' in f
     assert f'<a href="{alumni.correction_url()}">Suggest a correction</a>' in f
@@ -153,20 +157,25 @@ def test_the_neutral_footer_is_only_the_shared_lines(site, name):
     f = footer(site, name)
     how_link = ("" if PAGES[name][1] is None else f'<a href="{PAGES[name][0]}how-it-works/">How the numbers work</a> · ') + policy_links(name)
     assert f == ('<footer class="site-footer">\n<div class="wrap">\n' + SITE_FEEDBACK + '<p class="footer-links">' + how_link +
-                 f'<a href="{render.REPO_URL}">Built in the open: code and data on GitHub</a></p>\n'
+                 f'<a href="{render.REPO_URL}">{REPO_LINK}</a></p>\n'
                  f'<p>{render.DISCLAIMER}</p>\n<p class="copyright">© 2026 Jackson Mote and Joe Haynes</p>\n'
                  '</div>\n</footer>\n</body>\n</html>\n')
     for athletics_only in ATHLETICS_ONLY:
         assert athletics_only not in f
-    assert "alumni.json" not in f and "Records last verified" not in f and 'class="sources"' not in f
+    assert "alumni.json" not in f and "Named graduates last verified" not in f and 'class="sources"' not in f
 
 
-def test_the_records_verified_date_is_the_newest_of_the_two_curated_files_in_the_athletics_date_style():
+def test_each_verified_date_on_the_alumni_page_says_what_it_covers():
+    """The footer's date is the named graduates' own and the endowment card's is its figures', each said in words,
+    so two dates on one page never read as one fact dated twice. The sitemap takes the newer of the two."""
     data = alumni.load_json(ROOT / "data" / "alumni.json", "alumni")
     endowment = alumni.load_json(ROOT / "data" / "endowment.json", "endowment")
     data["verified_at"], endowment["verified_at"] = "2026-11-02", "2026-11-09"
     block = "\n".join(render.alumni_footer_block("../", data, endowment))
-    assert 'datetime="2026-11-09">Nov 9, 2026</time>' in block
+    assert 'Named graduates last verified <time datetime="2026-11-02">Nov 2, 2026</time>' in block
+    assert "2026-11-09" not in block and "Nov 9, 2026" not in block
+    page = alumni.render_page(data, endowment, head_html="", footer_html=block)
+    assert "Endowment and enrollment figures verified Nov 9, 2026." in page
     assert render.alumni_verified_date(data, endowment) == "2026-11-09"
 
 
@@ -180,7 +189,7 @@ def test_the_shared_lines_are_the_same_on_every_page_apart_from_the_how_link_and
     tail = tail.replace(privacy_link(name), "PRIVACY").replace(accessibility_link(name), "ACCESSIBILITY")
     link = ('<a href="HOW">How the numbers work</a> · ' if how else "") + "PRIVACY · ACCESSIBILITY · "
     assert tail == ('<p class="footer-links">' + link +
-                    f'<a href="{render.REPO_URL}">Built in the open: code and data on GitHub</a></p>\n'
+                    f'<a href="{render.REPO_URL}">{REPO_LINK}</a></p>\n'
                     f'<p>{render.DISCLAIMER}</p>\n<p class="copyright">© 2026 Jackson Mote and Joe Haynes</p>\n'
                     '</div>\n</footer>\n</body>\n</html>\n')
 
@@ -202,10 +211,11 @@ def test_every_footer_has_one_enhancement_link_prefilled_for_its_page_type(site,
 def test_the_enhancement_link_leaves_the_correction_links_as_they_were(site, name):
     f = footer(site, name)
     kind = PAGES[name][2]
-    assert f.count("Report a data error</a>") == (1 if kind == "athletics" else 0)
-    assert f.count("Suggest a correction</a>") == (1 if kind in ("alumni", "heists") else 0)
+    # every correction link has the same words (render.CORRECTION_LINK), whichever form it opens
+    assert "Report a data error" not in f
+    assert f.count("Suggest a correction</a>") == (1 if kind in ("athletics", "alumni", "heists") else 0)
     if kind == "athletics":
-        assert f'<a href="{render.report_url()}">Report a data error</a>' in f
+        assert f'<a href="{render.report_url()}">Suggest a correction</a>' in f
     if kind == "alumni":
         assert f'<a href="{alumni.correction_url()}">Suggest a correction</a>' in f
 
@@ -215,14 +225,14 @@ def test_the_feedback_links_sit_on_their_own_line_between_the_downloads_and_the_
     f = footer(site, name)
     para = re.search(r'<p class="feedback">(.*?)</p>', f).group(1)
     kind = PAGES[name][2]
-    first = {"athletics": "Report a data error. "}.get(kind, "")    # alumni and heists: the correction is in the notice
+    first = {"athletics": "Suggest a correction. "}.get(kind, "")   # alumni and heists: the correction is in the notice
     assert re.sub(r"<[^>]+>", "", para) == f"{first}Suggest an enhancement."
     if kind == "neutral":                                 # the neutral pages: before the shared links line
         assert f.index('<p class="feedback">') < f.index('<p class="footer-links">')
     else:
         assert f.index("Download the data") < f.index('<p class="feedback">') < f.index("Data from")
         between = f[f.index("Download the data"):f.index('<p class="feedback">')]
-        assert "Report a data error" not in between and "Suggest a correction" not in between
+        assert "Suggest a correction" not in between
 
 
 @pytest.mark.parametrize("name", ["index.html", "alumni/index.html"])
@@ -231,9 +241,11 @@ def test_the_enhancement_link_is_not_on_the_sport_or_category_cards(site, name):
     assert page.count("Suggest an enhancement</a>") == 1             # the footer's only
 
 
-def test_the_not_included_note_under_the_totals_is_unchanged(site):
+def test_the_note_on_what_is_left_out_sits_above_the_cards_as_plain_sentences(site):
     html = (site / "index.html").read_text(encoding="utf-8")
-    assert render.NOT_INCLUDED in html and "<strong>Not included:</strong>" in html
+    assert render.NOT_INCLUDED == ("Cross country, track, and golf aren’t counted: they’re meets with many teams, not "
+                                   "head-to-head games. Swimming counts dual meets only.")
+    assert f'<p class="not-included">{render.NOT_INCLUDED}</p>' in html and "Not included:" not in html
 
 
 def test_the_totals_heading_is_renamed_and_keeps_its_anchor(site):
@@ -260,14 +272,14 @@ def test_only_the_hand_curated_pages_say_they_are_updated_by_hand(site, name):
     f = footer(site, name)
     kind = PAGES[name][2]
     assert f.count("Updated by hand, not automatically.") == (1 if kind in ("alumni", "heists") else 0)
-    assert "last verified" not in f.replace("Records last verified", "").replace("Stories last verified", "")
+    assert "last verified" not in f.replace("Named graduates last verified", "").replace("Stories last verified", "")
     if kind in ("alumni", "heists"):                       # the old standalone line is gone
-        assert "<p>Records last verified" not in f and "<p>Stories last verified" not in f
+        assert "<p>Named graduates last verified" not in f and "<p>Stories last verified" not in f
 
 
 @pytest.mark.parametrize("make, noun, correction", [
     (lambda v: render.alumni_footer_block("../", {"verified_at": v}, {"verified_at": "2000-01-01", "fiscal_year": "FY2025",
-                                                                     "schools": {}}), "Records", alumni.correction_url),
+                                                                     "schools": {}}), "Named graduates", alumni.correction_url),
     (lambda v: render.heists_footer_block("../", {"verified_at": v}), "Stories", heists.correction_url),
 ])
 def test_the_curated_notice_takes_its_date_from_verified_at_in_the_site_date_style(make, noun, correction, monkeypatch):

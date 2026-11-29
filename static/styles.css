@@ -329,7 +329,7 @@ main { padding-block: var(--space-5) var(--space-6); display: grid; gap: var(--s
 .tiger-note p { margin: 0.5rem 0; }
 .tiger-facts { list-style: none; margin: 0.5rem 0 0; padding: 0; max-width: 40rem; }
 .tiger-fact-school { font-weight: 650; }
-.tiger-fact-source { font-size: var(--text-sm); white-space: nowrap; }
+.tiger-fact-source { font-size: var(--text-sm); }
 .history-reward { color: var(--color-text-muted); font-style: italic; }
 .bell-heist { display: block; }   /* block flow: the shared main grid stacked its gap on every paragraph's own margin */
 .bell-heist h2 { margin-bottom: 0.75rem; }

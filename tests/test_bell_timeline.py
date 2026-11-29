@@ -269,12 +269,14 @@ def test_the_live_data_obeys_the_same_rules():
 # ---- the page and the home page agree ---------------------------------------------------------------------------
 
 def bell_lines(data, now):
-    """What each page says about the holder, the streak and the record: (home strip, football card, year-by-year)."""
+    """What each page says about the holder, the streak and the record: (home strip, football card, year-by-year).
+    The home strip says the record as a sentence ("Since 1932: 44 wins each, 6 ties."); the card and the
+    year-by-year page list it ("DePauw 44 · Wabash 44 · 6 ties")."""
     home, page = home_page(data, now), bell_page(data, now)
     strip, block = home.select_one("section.bell-strip"), home.select_one("section.bell")
     record = page.find("dt", string=f"Bell record since {facts.BELL_START}").find_next_sibling("dd")
     return {
-        "home": (str(strip.select_one(".bell-now")), [str(s) for s in strip.select(".bell-rec span")]),
+        "home": (str(strip.select_one(".bell-now")), strip.select_one(".bell-rec").get_text()),
         "page": (str(page.select_one(".bt-card .bell-now")), [str(s) for s in record.select("span")]),
         "block": (block.select_one(".bell-holder").get_text(" ", strip=True),
                   [str(s) for s in block.select(".bell-rec span")]),
@@ -284,12 +286,18 @@ def bell_lines(data, now):
 
 def check_agreement(data, now):
     lines = bell_lines(data, now)
-    assert lines["home"] == lines["page"]                                   # the same holder line and record, tag for tag
-    assert lines["home"][1] == lines["block"][1]
+    assert lines["home"][0] == lines["page"][0]                             # the same holder line, tag for tag
+    assert lines["page"][1] == lines["block"][1] and len(lines["page"][1]) == 2      # the same record, tag for tag
     b = facts.bell(data["sports"]["football"]["games"])
-    assert lines["block"][0] == f'{b["holder"]} has held the Bell since {b["since"]} ({render.bell_held_text(b)})'
+    assert lines["page"][1] == [f'<span class="t-d">DePauw {b["depauw"]}</span>', f'<span class="t-w">Wabash {b["wabash"]}</span>']
+    assert lines["home"][1] == render.bell_since_text(b)                    # the strip's sentence, from the same counts
+    counts = [int(n) for n in re.findall(r"\d+", lines["home"][1].split(": ", 1)[1].split(",")[0])]
+    assert counts == ([b["depauw"]] if b["depauw"] == b["wabash"] else [max(b["depauw"], b["wabash"]), min(b["depauw"], b["wabash"])])
+    assert lines["block"][0] == f'{b["holder"]} holds the Bell. {render.bell_held_text(b)}, since {b["since"]}.'
     assert f'{b["holder"]} holds the Bell' in lines["page"][0]
-    assert f'since {b["since"]} · {render.bell_held_text(b)}' in lines["page"][0]
+    assert f'{render.bell_held_text(b)}, since {b["since"]}' in lines["page"][0]
+    spoken = BeautifulSoup(lines["page"][0], "html.parser").get_text()     # two sentences to a screen reader
+    assert spoken == f'{b["holder"]} holds the Bell. {render.bell_held_text(b)}, since {b["since"]}.'
     tie_words = render.plural(b["ties"], "tie")
     assert all((tie_words in text) == bool(b["ties"]) for text in lines["ties"])
     return lines, b
@@ -303,17 +311,17 @@ def test_the_page_and_the_home_page_agree_on_the_live_data():
 def test_the_page_and_the_home_page_agree_on_the_frozen_fixture():
     lines, b = check_agreement(frozen(), NOW)
     assert (b["holder"], b["since"], b["depauw"], b["wabash"], b["ties"]) == (D, 2022, 43, 44, 6)
-    assert "since 2022 · 4 straight wins" in lines["page"][0]
+    assert "4 straight wins, since 2022" in lines["page"][0]
 
 
 def test_they_still_agree_when_the_newest_game_flips_the_holder():
     data = with_football_game(frozen(), game_2026("L", 10, 20))
     lines, b = check_agreement(data, eastern(2026, 11, 15))
     assert (b["holder"], b["since"], b["depauw"], b["wabash"]) == (W, 2026, 43, 45)
-    assert "Wabash holds the Bell" in lines["home"][0] and "since 2026 · 1 win" in lines["home"][0]
+    assert "Wabash holds the Bell" in lines["home"][0] and "1 win, since 2026" in lines["home"][0]
     page = bell_page(data, eastern(2026, 11, 15))
     newest = cells(page)[2026]
-    assert (newest["class"], shown(newest), said(newest)) == (["bt-w"], "W", "2026: Wabash won 20 to 10 and took the Bell")
+    assert (newest["class"], shown(newest), said(newest)) == (["bt-w"], "W", "2026: Wabash won 20–10 and took the Bell")
     assert page.find("dt", string="Changes of hands").find_next_sibling("dd").get_text() == "35"
 
 
@@ -348,9 +356,9 @@ def test_the_grid_has_one_row_per_decade_and_one_column_per_year(page):
 def test_a_played_season_shows_the_holders_letter_and_says_the_result_in_words(page):
     grid = cells(page)
     assert (grid[1965]["class"], shown(grid[1965])) == (["bt-w"], "W")
-    assert said(grid[1965]) == "1965: Wabash won 16 to 6 and took the Bell"
-    assert said(grid[1933]) == "1933: DePauw won 14 to 0 and took the Bell"          # the first win of all
-    assert said(grid[1958]) == "1958: DePauw won 24 to 8 and kept the Bell"
+    assert said(grid[1965]) == "1965: Wabash won 16–6 and took the Bell"
+    assert said(grid[1933]) == "1933: DePauw won 14–0 and took the Bell"          # the first win of all
+    assert said(grid[1958]) == "1958: DePauw won 24–8 and kept the Bell"
     for year in range(2022, 2026):
         assert (grid[year]["class"], shown(grid[year])) == (["bt-d"], "D")
         assert said(grid[year]).startswith(f"{year}: DePauw won ")
@@ -377,11 +385,11 @@ def test_every_cell_matches_its_season(page):
 def test_a_tie_shows_the_holders_letter_with_the_tie_mark_and_says_who_kept_the_bell(page):
     grid = cells(page)
     assert (grid[1956]["class"], shown(grid[1956]), said(grid[1956])) == (
-        ["bt-d"], "D=", "1956: 7 to 7 tie, DePauw kept the Bell")
+        ["bt-d"], "D=", "1956: Tie 7–7, DePauw kept the Bell")       # a tie reads as it does everywhere (facts.TIE_FORMAT)
     assert (grid[1935]["class"], shown(grid[1935]), said(grid[1935])) == (
-        ["bt-w"], "W=", "1935: 0 to 0 tie, Wabash kept the Bell")
+        ["bt-w"], "W=", "1935: Tie 0–0, Wabash kept the Bell")
     assert (grid[1932]["class"], shown(grid[1932]), said(grid[1932])) == (
-        ["bt-t"], "=", "1932: 0 to 0 tie; neither school held the Bell")           # nobody had won it yet
+        ["bt-t"], "=", "1932: Tie 0–0; neither school held the Bell")           # nobody had won it yet
 
 
 def test_years_without_a_bell_game_are_empty_and_say_why(page):
@@ -541,7 +549,8 @@ def test_the_head_has_the_canonical_address_a_description_and_the_athletics_shar
     address = "https://depauwvswabash.com/monon-bell/"
     assert page.find("link", rel="canonical")["href"] == address
     assert page.find("meta", property="og:url")["content"] == address
-    assert page.title.get_text() == "The Monon Bell, year by year | DePauw vs. Wabash"
+    assert page.title.get_text() == "The Monon Bell, Year by Year | DePauw vs. Wabash"      # Title Case in the title only
+    assert page.find("h2").get_text() == belltimeline.TITLE == "The Monon Bell, year by year"
     described = page.find("meta", attrs={"name": "description"})["content"]
     assert described == ("Who held the Monon Bell after every season since 1932: DePauw 46 seasons, Wabash 47, and "
                          "34 changes of hands. DePauw has held it since 2022.")
@@ -554,13 +563,15 @@ def test_the_head_has_the_canonical_address_a_description_and_the_athletics_shar
 def test_the_links_in_and_out(site, page):
     home = soup((site / "index.html").read_text(encoding="utf-8"))
     strip_links = [(a["href"], a.get_text()) for a in home.select("section.bell-strip .bell-rec a")]
-    assert strip_links == [("#monon-bell", "The Bell’s story"), ("monon-bell/", "The Bell, year by year")]
+    assert strip_links == [("#monon-bell", "The Bell’s story"), ("monon-bell/", "Year by year")]
+    links_line = home.select("section.bell-strip .bell-rec")[-1]            # the two links have a line of their own
+    assert links_line.get_text() == "The Bell’s story · Year by year" and len(home.select("section.bell-strip .bell-rec")) == 2
     history = soup((site / "heist-details" / "index.html").read_text(encoding="utf-8"))
     line = history.select_one("p.heist-yearly")
     assert (line.a["href"], line.a.get_text()) == ("../monon-bell/", "The Bell, year by year")
     assert line.find_next("div", class_="heist-timeline") is not None               # above the timeline
     foot = [(a["href"], a.get_text()) for a in page.select("p.bt-more a")]
-    assert foot == [("../heist-details/", "Read the Bell’s heist history"), ("../", render.BACK_ATHLETICS)]
+    assert foot == [("../heist-details/", "The Bell’s heist history"), ("../", render.BACK_ATHLETICS)]
     assert page.select_one("p.back a")["href"] == "../"
 
 
@@ -582,7 +593,7 @@ def test_the_bell_in_song_is_a_short_note_with_plain_links_and_nothing_embedded(
         ("https://www.youtube.com/watch?v=xW74vxcnskw", "Watch DePauw’s 2012 video of the song on YouTube"),
         (url, label)]
     assert all(set(a.attrs) == {"href"} for a in card.find_all("a"))                # plain links, nothing more
-    assert source.get_text() == f"Sources: {label} and the 2012 video’s description on YouTube."
+    assert source.get_text() == f"Sources: {label} · The 2012 video’s description on YouTube"
     assert source["class"] == ["bt-source"]
     assert label.endswith(" (archived copy)") and url.startswith("https://web.archive.org/web/")
     assert "http://" not in url                                                       # no plain-http address
@@ -624,7 +635,7 @@ def test_on_bell_game_day_the_season_is_not_yet_played_until_the_result_is_in():
     assert "DePauw 46" in before.get_text()                                          # the season under way is not counted
     after = bell_page(with_football_game(frozen(), game_2026("W", 16, 10)), underway)
     cell = cells(after)[2026]
-    assert (cell["class"], shown(cell), said(cell)) == (["bt-d"], "D", "2026: DePauw won 16 to 10 and kept the Bell")
+    assert (cell["class"], shown(cell), said(cell)) == (["bt-d"], "D", "2026: DePauw won 16–10 and kept the Bell")
     assert "DePauw 47" in after.get_text() and "5 straight wins" in after.get_text()
     assert not any("not been played" in li.get_text() for li in after.select("ul.bt-legend li"))
 

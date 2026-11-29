@@ -77,7 +77,7 @@
         {"label": "Wabash yearbook, 1966: The Great Bell Theft", "url": "https://www.e-yearbook.com/yearbooks/Wabash_College_Wabash_Yearbook/1966/Page_29.html"},
         {"label": "The DePauw, Nov 10, 2011", "url": "https://thedepauw.com/18703/news/bell-thefts-covered-by-the-depauw/"},
         {"label": "The Bachelor, Nov 12, 1998 (archived copy)", "url": "https://web.archive.org/web/20010528160344/bachelor.wabash.edu/issues/105/10/Bell/heists.asp"},
-        {"label": "Sports Illustrated, Sept 10, 1973 (archived copy)", "url": "https://web.archive.org/web/20210801035313/https://vault.si.com/vault/1973/09/10/bell-of-the-ball-game"},
+        {"label": "Sports Illustrated, Sep 10, 1973 (archived copy)", "url": "https://web.archive.org/web/20210801035313/https://vault.si.com/vault/1973/09/10/bell-of-the-ball-game"},
         {"label": "Sports Illustrated, Nov 22, 1993 (archived copy)", "url": "https://web.archive.org/web/20230910004352/https://vault.si.com/vault/1993/11/22/and-down-the-road-in-the-real-game-of-the-century-the-bell-tolled-for-the-100th-meeting-of-depauw-and-wabash"},
         {"label": "Sports Illustrated, Dec 12, 2005 (archived copy)", "url": "https://web.archive.org/web/20251207021617/https://vault.si.com/vault/2005/12/12/pranks-for-the-memories"},
         {"label": "Wabash College News, Dec 9, 2005 (on the Sports Illustrated story)", "url": "https://www.wabash.edu/news/story/3071"}
@@ -109,7 +109,7 @@
       "sources": [
         {"label": "DePauw football media guide, 2009: Monon Bell Thefts (PDF)", "url": "https://c510383.ssl.cf2.rackcdn.com/ath/football/2009/guide/pages25-27.pdf"},
         {"label": "DePauw Athletics: Monon Bell History", "url": "https://depauwtigers.com/sports/2022/6/28/monon-bell-history.aspx"},
-        {"label": "Sports Illustrated, Sept 10, 1973 (archived copy)", "url": "https://web.archive.org/web/20210801035313/https://vault.si.com/vault/1973/09/10/bell-of-the-ball-game"}
+        {"label": "Sports Illustrated, Sep 10, 1973 (archived copy)", "url": "https://web.archive.org/web/20210801035313/https://vault.si.com/vault/1973/09/10/bell-of-the-ball-game"}
       ]
     },
     {
@@ -123,7 +123,7 @@
       "tactics": ["inside-job"], "lesson": "Wabash blamed DePauw",
       "counted_in_theft_total": false,
       "sources": [
-        {"label": "Sports Illustrated, Sept 10, 1973 (archived copy)", "url": "https://web.archive.org/web/20210801035313/https://vault.si.com/vault/1973/09/10/bell-of-the-ball-game"},
+        {"label": "Sports Illustrated, Sep 10, 1973 (archived copy)", "url": "https://web.archive.org/web/20210801035313/https://vault.si.com/vault/1973/09/10/bell-of-the-ball-game"},
         {"label": "Wabash Alumni News, Jan 6, 2010", "url": "https://blog.wabash.edu/alumninews/2010/01/06/the-bell-heist-of-1972/"},
         {"label": "Wabash FYI blog, Nov 11, 2014", "url": "https://blog.wabash.edu/fyi/2014/11/11/that-rings-a-bell/"}
       ]

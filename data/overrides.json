@@ -256,7 +256,7 @@
           "date": "1909-06-03",
           "location": "home",
           "site": "Greencastle, IN",
-          "reason": "A line dated Greencastle, June 3, in the next day’s baseball results reads “De Pauw, 0; Wabash college, 3.” DePauw’s 1910 yearbook lists one Wabash game that season, a 4-0 Wabash win, so whether 1909 had two games or one is open; the season’s other row (Wabash 4-0) stays undated.",
+          "reason": "A line dated Greencastle, June 3, in the next day’s baseball results reads “De Pauw, 0; Wabash college, 3.” DePauw’s 1910 yearbook lists one Wabash game that season, a 4–0 Wabash win, so whether 1909 had two games or one is open; the season’s other row (Wabash 4–0) stays undated.",
           "sources": [
             {"label": "Chicago Daily Tribune, Jun 4, 1909, p. 12 (Internet Archive)", "url": "https://archive.org/details/per_chicago-daily-tribune_1909-06-04_68_133/page/n11/mode/1up"},
             {"label": "DePauw University, Mirage yearbook, 1910, p. 160 (Internet Archive)", "url": "https://archive.org/details/mirage00depa_3/page/n172/mode/1up"}
@@ -321,7 +321,7 @@
           "date": "1915-05-14",
           "location": "away",
           "site": "Crawfordsville, IN",
-          "reason": "DePauw’s yearbook lists “May 14 — DePauw 4; Wabash 5, at Crawfordsville”. Wabash’s page has the score as 6-5; the winner is the same, and the score shown stays the one on Wabash’s page.",
+          "reason": "DePauw’s yearbook lists “May 14 — DePauw 4; Wabash 5, at Crawfordsville”. Wabash’s page has the score as 6–5; the winner is the same, and the score shown stays the one on Wabash’s page.",
           "sources": [
             {"label": "DePauw University, Mirage yearbook, 1916 (Internet Archive)", "url": "https://archive.org/details/mirage16depa"}
           ]
@@ -471,7 +471,7 @@
           "school": "wabash",
           "row": {"date": "1981-03-17", "score": "7-7"},
           "note": "Only Wabash’s record lists this game. DePauw’s record lists only the day’s other game (DePauw 10, Wabash 7), dated Mar 18. No account from 1981 has been found.",
-          "reason": "Kept as Wabash’s page lists it. Wabash’s page and its 1981 schedule list a doubleheader at Greencastle on Mar 17, 1981, a 10-7 DePauw win and a 7-7 tie; DePauw’s page lists only the 10-7 game, on Mar 18. No yearbook of either school for 1981 or 1982 is on the Internet Archive, and no account of the games from 1981 has been found.",
+          "reason": "Kept as Wabash’s page lists it. Wabash’s page and its 1981 schedule list a doubleheader at Greencastle on Mar 17, 1981, a 10–7 DePauw win and a 7–7 tie; DePauw’s page lists only the 10–7 game, on Mar 18. No yearbook of either school for 1981 or 1982 is on the Internet Archive, and no account of the games from 1981 has been found.",
           "sources": []
         },
         {
@@ -507,8 +507,8 @@
         {
           "school": "depauw",
           "row": {"date": "1966-10-29", "score": "1-2"},
-          "note": "Wabash’s side was not yet a varsity team; soccer became a varsity sport at Wabash in 1967, so Wabash’s record does not list this game. Wabash’s yearbook gives the score as 3-1.",
-          "reason": "The game is kept because DePauw’s record lists it, with the score on DePauw’s page (Wabash 2, DePauw 1). Wabash’s yearbook says soccer “started at Wabash last year” when students formed a club, that the team of fall 1966 beat DePauw 3-1 at home, and that soccer “was added to the roster of varsity sports for the year 1967”.",
+          "note": "Wabash’s side was not yet a varsity team; soccer became a varsity sport at Wabash in 1967, so Wabash’s record does not list this game. Wabash’s yearbook gives the score as 3–1.",
+          "reason": "The game is kept because DePauw’s record lists it, with the score on DePauw’s page (Wabash 2, DePauw 1). Wabash’s yearbook says soccer “started at Wabash last year” when students formed a club, that the team of fall 1966 beat DePauw 3–1 at home, and that soccer “was added to the roster of varsity sports for the year 1967”.",
           "sources": [
             {"label": "Wabash College, The Wabash yearbook, 1967 (Internet Archive)", "url": "https://archive.org/details/wabashwabash1967"}
           ]
@@ -520,7 +520,7 @@
         {
           "school": "wabash",
           "row": {"date": "2008-04-16", "score": "9-0", "season": "2008"},
-          "reason": "A repeat, not a second match. Wabash’s site keeps two records of this season, and each holds the one match, so Wabash’s history page lists it twice. DePauw’s recap of the day describes one 9-0 match. The other row for this date is counted.",
+          "reason": "A repeat, not a second match. Wabash’s site keeps two records of this season, and each holds the one match, so Wabash’s history page lists it twice. DePauw’s recap of the day describes one 9–0 match. The other row for this date is counted.",
           "sources": [
             {"label": "Wabash Athletics, 2008 tennis schedule", "url": "https://sports.wabash.edu/sports/tennis/schedule/2008"},
             {"label": "Wabash Athletics, 2007-2008 tennis schedule", "url": "https://sports.wabash.edu/sports/tennis/schedule/2007-2008"},
@@ -530,7 +530,7 @@
         {
           "school": "wabash",
           "row": {"date": "2009-04-15", "score": "9-0", "season": "2009"},
-          "reason": "A repeat, not a second match. Wabash’s site keeps two records of this season, and each holds the one match, so Wabash’s history page lists it twice. DePauw’s recap of the day describes one 9-0 match. The other row for this date is counted.",
+          "reason": "A repeat, not a second match. Wabash’s site keeps two records of this season, and each holds the one match, so Wabash’s history page lists it twice. DePauw’s recap of the day describes one 9–0 match. The other row for this date is counted.",
           "sources": [
             {"label": "Wabash Athletics, 2009 tennis schedule", "url": "https://sports.wabash.edu/sports/tennis/schedule/2009"},
             {"label": "Wabash Athletics, 2008-2009 tennis schedule", "url": "https://sports.wabash.edu/sports/tennis/schedule/2008-2009"},
@@ -587,7 +587,7 @@
           "depauw": {"date": "2011-11-09", "score": "205-80"},
           "wabash": {"date": "2011-11-09", "score": "205-89"},
           "use": "wabash",
-          "reason": "DePauw’s history page lists 205-80, but DePauw’s own recap of the meet is headed “DePauw Improves to 3-0 with 205-89 Win over Wabash” and repeats that score, which is also the score on Wabash’s page.",
+          "reason": "DePauw’s history page lists 205–80, but DePauw’s own recap of the meet is headed “DePauw Improves to 3-0 with 205-89 Win over Wabash” and repeats that score, which is also the score on Wabash’s page.",
           "sources": [
             {"label": "DePauw Athletics, “DePauw Improves to 3-0 with 205-89 Win over Wabash,” Nov 9, 2011", "url": "https://depauwtigers.com/news/2011/11/9/11_9_2011_3749.aspx"}
           ]

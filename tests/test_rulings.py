@@ -609,7 +609,7 @@ def test_the_1966_soccer_game_and_the_1934_meets_carry_their_notes():
     game = next(x for x in soccer.games if x["date"] == "1966-10-29")
     note = game["ruled"][0]["note"]
     assert game["source"] == "depauw" and "not yet a varsity team" in note and "club" not in note
-    assert "gives the score as 3-1" in note and (game["depauw"], game["wabash"]) == (1, 2)   # DePauw's score counts
+    assert "gives the score as 3–1" in note and (game["depauw"], game["wabash"]) == (1, 2)   # DePauw's score counts
     assert len(soccer.games) == 65                                              # kept, as DePauw's record lists it
 
 
@@ -667,29 +667,29 @@ def test_each_ruled_game_says_so_in_its_row_with_what_the_page_lists_and_the_sou
     out, _ = built
     page = (out / "index.html").read_text(encoding="utf-8")
     assert ("Away · Crawfordsville, Ind. W DePauw 7, Wabash 6 Wabash record only Date and place from a ruling; "
-            "Wabash’s page lists neither. Source: The Indianapolis Journal, May 20, 1888, p. 9 (Library of Congress)."
+            "Wabash’s page lists neither. Sources: The Indianapolis Journal, May 20, 1888, p. 9 (Library of Congress)"
             ) in row_text(page, "May 19, 1888")
-    assert "Date from a ruling; Wabash’s page lists no date. Source: Indiana Daily Times, Apr 28, 1920" in \
+    assert "Date from a ruling; Wabash’s page lists no date. Sources: Indiana Daily Times, Apr 28, 1920" in \
         row_text(page, "Apr 27, 1920")
     football = row_text(page, "Nov 20, 1915")
     assert "Neutral · Indianapolis, Ind." in football
     assert "Place from a ruling; DePauw’s page lists an away game. Sources: DePauw University, Mirage yearbook, " \
-        "1916 (Internet Archive); Grand Forks Daily Herald, Nov 20, 1915, p. 6 (Library of Congress)." in football
+        "1916 (Internet Archive) · Grand Forks Daily Herald, Nov 20, 1915, p. 6 (Library of Congress)" in football
     swim = row_text(page, "Nov 9, 2011")
-    assert "DePauw 205, Wabash 89" in swim and "Score from a ruling; DePauw’s page lists 205-80 (DePauw-Wabash)." in swim
-    assert "Wabash’s record (DePauw-Wabash)" not in swim                         # no longer shown as a dispute
+    assert "DePauw 205, Wabash 89" in swim and "Score from a ruling; DePauw’s page lists 205–80 (DePauw–Wabash)." in swim
+    assert "Wabash’s record (DePauw–Wabash)" not in swim and "(DePauw-Wabash)" not in page                         # no longer shown as a dispute
     assert ("Wabash’s side was not yet a varsity team; soccer became a varsity sport at Wabash in 1967, so Wabash’s "
-            "record does not list this game. Wabash’s yearbook gives the score as 3-1.") in row_text(page, "Oct 29, 1966")
+            "record does not list this game. Wabash’s yearbook gives the score as 3–1.") in row_text(page, "Oct 29, 1966")
     unscored = "W DePauw won · score not recorded"                                 # a note ruling fills in no score
     jan, feb = row_text(page, "Jan 5, 1934"), row_text(page, "Feb 12, 1934")
     assert unscored in jan and unscored in feb
     assert ("Score not recorded; the result counts in the record but not in the point totals. A newspaper report gives "
-            "the score as DePauw 57, Wabash 27. Source: The Indianapolis Times, Jan 6, 1934, p. 10 (Library of "
-            "Congress).") in jan
+            "the score as DePauw 57, Wabash 27. Sources: The Indianapolis Times, Jan 6, 1934, p. 10 (Library of "
+            "Congress)") in jan
     assert ("Score not recorded; the result counts in the record but not in the point totals. No report of this meet "
             "has been found. Both schools had swimming teams that month: Northwestern beat DePauw’s and Butler beat "
-            "Wabash’s. Sources: The Indianapolis Times, Feb 12, 1934, p. 13 (Library of Congress); The Indianapolis "
-            "Times, Feb 16, 1934, p. 24 (Library of Congress).") in feb
+            "Wabash’s. Sources: The Indianapolis Times, Feb 12, 1934, p. 13 (Library of Congress) · The Indianapolis "
+            "Times, Feb 16, 1934, p. 24 (Library of Congress)") in feb
     assert ("Tie 7–7 Wabash record only Only Wabash’s record lists this game. DePauw’s record lists only the "
             "day’s other game (DePauw 10, Wabash 7), dated Mar 18. No account from 1981 has been found."
             ) in row_text(page, "Mar 17, 1981")
@@ -700,7 +700,7 @@ def test_each_ruled_game_says_so_in_its_row_with_what_the_page_lists_and_the_sou
 def test_a_sports_card_says_how_many_rows_a_ruling_set_aside(built):
     out, _ = built
     page = text_of((out / "index.html").read_text(encoding="utf-8"))
-    assert ("A ruling sets 2 rows aside (not a game between the two teams, or a repeat), so they are not counted; "
+    assert ("A ruling sets 2 rows aside (not a game between the two teams, or a repeat), so they aren’t counted; "
             "“How the numbers work” lists them.") in page
     assert "A ruling sets 2 rows aside (not a match between the two teams, or a repeat)" in page
 
@@ -744,10 +744,10 @@ def test_the_csv_download_carries_the_ruling_notes(built):
     by = {(r["sport"], r["date"]): r for r in rows}
     first = by[("Baseball", "1888-05-19")]
     assert (first["date_recorded"], first["location"], first["site"]) == ("yes", "away", "Crawfordsville, IN")
-    assert first["ruling_notes"].startswith("Date and place from a ruling; Wabash’s page lists neither. Source: ")
+    assert first["ruling_notes"].startswith("Date and place from a ruling; Wabash’s page lists neither. Sources: ")
     swim = by[("Men's Swimming and Diving", "2011-11-09")]
     assert (swim["depauw_score"], swim["wabash_score"], swim["disputed"], swim["wabash_record_score"]) == ("205", "89", "no", "")
-    assert swim["ruling_notes"].startswith("Score from a ruling; DePauw’s page lists 205-80 (DePauw-Wabash).")
+    assert swim["ruling_notes"].startswith("Score from a ruling; DePauw’s page lists 205–80 (DePauw–Wabash).")
     assert sum(1 for r in rows if r["ruling_notes"]) == 41     # the 1893 game has a found ruling and a note: one row
     assert sum(1 for r in rows if r["date_recorded"] == "no") == 117
 
@@ -758,7 +758,7 @@ def test_a_found_date_changes_the_decade_groups_of_its_card(built):
     out, data = built
     page = (out / "index.html").read_text(encoding="utf-8")
     card = text_of(page[page.index('id="baseball"'):page.index('id="mens-soccer"')])
-    assert "1880s · 2 games · DePauw 2-0" in card
+    assert "1880s · 2 games · DePauw 2–0" in card
     d, w, r = committed("baseball")
     plain = merge.merge_sport(d, w, season_months=MONTHS["baseball"],
                               rules={**merge.load_overrides(OVERRIDES)["baseball"], "found": []})

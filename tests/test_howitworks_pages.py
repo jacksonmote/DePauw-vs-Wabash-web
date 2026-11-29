@@ -117,6 +117,15 @@ def test_the_athletics_how_page_is_the_old_page_with_new_links(site):
     assert "Disputed games right now:" in text_of(page) and "Rulings made so far:" in text_of(page)
 
 
+def test_the_athletics_how_page_opens_in_the_first_person(site):
+    """The opener is the maintainer's own voice, and so is the one phrase after it about the corrections."""
+    words = text_of(read(site, ATHLETICS))
+    assert ("I built this to settle the argument with facts. Every number comes from the two schools’ own athletics "
+            "sites, and where they disagree, I show both. Where the data comes from") in words
+    assert "The few corrections I’ve made from other sources, such as newspapers and yearbooks," in words
+    assert "a person has made" not in words
+
+
 def test_the_alumni_how_page_takes_every_number_from_the_data_files(site):
     page = text_of(read(site, ALUMNI))
     a, e = data()
@@ -181,7 +190,7 @@ def test_the_athletics_page_wording_has_no_alumni_text_and_the_alumni_page_no_at
     assert "pledges receivable" not in read(site, ATHLETICS)
     alumni_how = read(site, ALUMNI)
     footer = alumni_how[alumni_how.index('<footer class="site-footer">'):]
-    assert "series.json" not in footer and "games.csv" not in footer and "Report a data error" not in footer
+    assert "series.json" not in footer and "games.csv" not in footer and "data-correction.yml" not in footer
 
 
 # ---------------------------------------------------------------------------------------------- every link
@@ -236,7 +245,7 @@ def test_html_validate_covers_every_page_in_checks_yml():
 def test_the_landing_page_footer_does_not_link_to_itself_and_every_other_page_keeps_the_link(site):
     landing = read(site, LANDING)
     footer = landing[landing.index('<footer class="site-footer">'):]
-    assert "How the numbers work" not in footer and "Built in the open" in footer
+    assert "How the numbers work" not in footer and "Code and data on GitHub" in footer
     notfound = read(site, "404.html")
     assert "How the numbers work" in notfound[notfound.index('<footer'):] and notfound.count("How the numbers work") == 1
     for name in ("index.html", "alumni/index.html", ATHLETICS, ALUMNI):

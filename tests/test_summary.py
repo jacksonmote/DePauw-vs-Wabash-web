@@ -1,4 +1,4 @@
-"""The one-line series summary under the all-sports totals: who leads which sports, from the data."""
+"""The series summary under the all-sports totals: who leads which sports, in short sentences from the data."""
 import datetime as dt
 import json
 import sys
@@ -51,80 +51,133 @@ def current_sports():
 
 def test_the_current_series_reads_like_the_example():
     assert render.series_summary(current_sports()) == (
-        "Wabash leads football and baseball, including the Monon Bell era; "
-        "DePauw leads basketball, soccer, lacrosse, and tennis.")
+        "Wabash leads in football and baseball. DePauw leads the other four. Wabash leads the Bell era.")
+    # with a seventh sport and a level Bell era, the maintainer's own example, word for word
+    seven = current_sports()
+    seven["mens-swimming-and-diving"] = sport("mens-swimming-and-diving", "Men's Swimming and Diving", games(27, 13))
+    seven["football"] = sport("football", "Football", games(16, 19, 3, first_year=1890) + bell_games(44, 44, 6))
+    assert render.series_summary(seven) == (
+        "Wabash leads in football and baseball. DePauw leads the other five. The Bell era is dead even.")
 
 
-def test_the_committed_data_gives_a_sentence_that_matches_its_own_records():
+def test_the_committed_data_gives_sentences_that_match_its_own_records():
     data = json.loads((ROOT / "data" / "series.json").read_text(encoding="utf-8"))
     text = render.series_summary(data["sports"])
+    sentences = [part.rstrip(".") for part in text.split(". ")]
+    leads, tied = {"DePauw": [], "Wabash": []}, []
     for key, s in data["sports"].items():
         r = s["record"]
-        word = render.sport_word(s["name"])
-        side = "DePauw" if r["depauw_wins"] > r["wabash_wins"] else "Wabash" if r["wabash_wins"] > r["depauw_wins"] else None
-        clause = next((c for c in text.rstrip(".").split("; ") if c.startswith(f"{side} leads")), "") if side else ""
-        assert (word in clause) if side else (word.capitalize() in text and "even" in text)
+        if r["depauw_wins"] == r["wabash_wins"]:
+            tied += [key] if s["games"] else []
+        else:
+            leads["DePauw" if r["depauw_wins"] > r["wabash_wins"] else "Wabash"].append(key)
+    for school, keys in leads.items():
+        said = [part for part in sentences if part.startswith(f"{school} leads") and "Bell era" not in part]
+        assert len(said) == (1 if keys else 0)
+        if not keys:
+            continue
+        if " the other " in said[0] or " all " in said[0]:              # a count stands for the names
+            assert render.number_word(len(keys)) in said[0].split()
+        elif " both " not in said[0]:
+            assert all(render.sport_word(data["sports"][k]["name"]) in said[0] for k in keys)
+    assert all(render.sport_word(data["sports"][k]["name"]) in text.lower() for k in tied)
+    assert ("tied" in text) == bool(tied)
 
 
 def test_a_tied_sport_is_listed_separately_not_given_to_either_school():
     s = sports([("mens-basketball", "Men's Basketball", 10, 10, 0), ("baseball", "Baseball", 5, 3, 0),
                 ("mens-soccer", "Men's Soccer", 2, 2, 1)])
-    assert render.series_summary(s) == "DePauw leads baseball. Basketball and soccer are even."
+    assert render.series_summary(s) == "Basketball and soccer are tied. DePauw leads in baseball."
     one = sports([("baseball", "Baseball", 2, 2, 0), ("mens-lacrosse", "Men's Lacrosse", 3, 0, 0)])
-    assert render.series_summary(one) == "DePauw leads lacrosse. Baseball is even."
+    assert render.series_summary(one) == "Baseball is tied. DePauw leads in lacrosse."
+    between = sports([("mens-golf", "Men's Golf", 1, 2, 0), ("mens-soccer", "Men's Soccer", 2, 2, 0),
+                      ("baseball", "Baseball", 5, 3, 0), ("mens-tennis", "Men's Tennis", 5, 3, 0)])
+    assert render.series_summary(between) == "Wabash leads in golf. Soccer is tied. DePauw leads the other two."
 
 
-def test_everything_even_has_no_leader_clause():
-    assert render.series_summary(sports([("baseball", "Baseball", 2, 2, 0)])) == "Baseball is even."
+def test_everything_tied_has_no_leader_sentence():
+    assert render.series_summary(sports([("baseball", "Baseball", 2, 2, 0)])) == "Baseball is tied."
+    two = [("baseball", "Baseball", 2, 2, 0), ("mens-soccer", "Men's Soccer", 1, 1, 0)]
+    assert render.series_summary(sports(two)) == "Both sports are tied."
+    three = two + [("mens-tennis", "Men's Tennis", 4, 4, 1)]
+    assert render.series_summary(sports(three)) == "All three sports are tied."
 
 
-def test_a_sport_with_no_games_is_not_called_even():
+def test_a_school_that_leads_every_sport_is_said_to_lead_them_all():
+    two = [("baseball", "Baseball", 3, 2, 0), ("mens-soccer", "Men's Soccer", 2, 1, 0)]
+    assert render.series_summary(sports(two)) == "DePauw leads in both sports."
+    three = two + [("mens-tennis", "Men's Tennis", 4, 1, 1)]
+    assert render.series_summary(sports(three)) == "DePauw leads in all three sports."
+    assert render.series_summary(sports([(k, n, w, d, t) for k, n, d, w, t in three])) == "Wabash leads in all three sports."
+
+
+def test_a_sport_with_no_games_is_not_called_tied():
     s = sports([("baseball", "Baseball", 2, 1, 0)])
     s["mens-golf"] = {**sport("mens-golf", "Men's Golf", games(1, 0)), "games": [], "record": {"depauw_wins": 0, "wabash_wins": 0, "ties": 0}}
-    assert render.series_summary(s) == "DePauw leads baseball."
+    assert render.series_summary(s) == "DePauw leads in baseball."
 
 
-def test_a_bell_era_leader_who_differs_from_the_all_time_football_leader_is_named():
+def test_the_bell_era_gets_a_sentence_of_its_own_whoever_leads_football():
     # Wabash leads football all-time (60-55) but DePauw leads the Bell era (30-20 over 50 games since 1932).
     s = {"football": football_with_bell(25, 40, 30, 20)}
     assert (s["football"]["record"]["depauw_wins"], s["football"]["record"]["wabash_wins"]) == (55, 60)
-    assert render.series_summary(s) == "Wabash leads football, though DePauw leads the Monon Bell era."
+    assert render.series_summary(s) == "Wabash leads in football. DePauw leads the Bell era."
     # and the other way round
     s = {"football": football_with_bell(40, 20, 10, 25)}
-    assert render.series_summary(s) == "DePauw leads football, though Wabash leads the Monon Bell era."
+    assert render.series_summary(s) == "DePauw leads in football. Wabash leads the Bell era."
+    # the same school leads both
+    s = {"football": football_with_bell(40, 20, 25, 10)}
+    assert render.series_summary(s) == "DePauw leads in football. DePauw leads the Bell era."
 
 
-def test_an_even_bell_era_is_said_to_be_even():
+def test_a_level_bell_era_is_dead_even():
     s = {"football": football_with_bell(30, 5, 10, 10, 2)}
-    assert render.series_summary(s) == "DePauw leads football, though the Monon Bell era is even."
+    assert render.series_summary(s) == "DePauw leads in football. The Bell era is dead even."
 
 
-def test_when_football_is_even_the_bell_era_gets_its_own_sentence():
+def test_when_football_is_tied_the_bell_era_still_has_its_sentence():
     s = {"football": football_with_bell(20, 10, 5, 15), "baseball": sport("baseball", "Baseball", games(3, 1))}
     assert (s["football"]["record"]["depauw_wins"], s["football"]["record"]["wabash_wins"]) == (25, 25)
-    assert render.series_summary(s) == "DePauw leads baseball. Football is even. Wabash leads the Monon Bell era."
+    assert render.series_summary(s) == "Football is tied. DePauw leads in baseball. Wabash leads the Bell era."
     s = {"football": football_with_bell(5, 5, 10, 10)}
-    assert render.series_summary(s) == "Football is even. The Monon Bell era is even."
+    assert render.series_summary(s) == "Football is tied. The Bell era is dead even."
 
 
-def test_without_football_there_is_no_bell_clause():
-    assert render.series_summary(sports([("baseball", "Baseball", 3, 1, 0)])) == "DePauw leads baseball."
+def test_without_football_there_is_no_bell_sentence():
+    assert render.series_summary(sports([("baseball", "Baseball", 3, 1, 0)])) == "DePauw leads in baseball."
 
 
-def test_clauses_follow_the_page_order_of_each_schools_first_sport():
-    s = sports([("football", "Football", 1, 2, 0), ("mens-basketball", "Men's Basketball", 5, 1, 0),
+def test_the_school_with_fewer_sports_is_named_first_and_the_page_order_breaks_a_tie():
+    # (golf stands in for football here, so that no Bell sentence follows)
+    s = sports([("mens-golf", "Men's Golf", 1, 2, 0), ("mens-basketball", "Men's Basketball", 5, 1, 0),
                 ("baseball", "Baseball", 1, 2, 0)])
-    text = render.series_summary(s)
-    assert text.startswith("Wabash leads") and text.index("Wabash") < text.index("DePauw")
-    s = sports([("mens-basketball", "Men's Basketball", 5, 1, 0), ("football", "Football", 1, 2, 0)])
-    assert render.series_summary(s).startswith("DePauw leads basketball; Wabash leads football")
+    assert render.series_summary(s) == "DePauw leads in basketball. Wabash leads the other two."
+    s = sports([("mens-basketball", "Men's Basketball", 5, 1, 0), ("mens-golf", "Men's Golf", 1, 2, 0)])
+    assert render.series_summary(s) == "DePauw leads in basketball. Wabash leads in golf."
+    s = sports([("mens-golf", "Men's Golf", 1, 2, 0), ("mens-basketball", "Men's Basketball", 5, 1, 0),
+                ("baseball", "Baseball", 1, 2, 0), ("mens-soccer", "Men's Soccer", 2, 1, 0)])
+    assert render.series_summary(s) == "Wabash leads in golf and baseball. DePauw leads the other two."
+    s = sports([("mens-golf", "Men's Golf", 1, 2, 0), ("mens-basketball", "Men's Basketball", 1, 5, 0),
+                ("baseball", "Baseball", 1, 2, 0), ("mens-soccer", "Men's Soccer", 2, 1, 0),
+                ("mens-lacrosse", "Men's Lacrosse", 2, 0, 0), ("mens-tennis", "Men's Tennis", 9, 1, 0),
+                ("mens-swimming-and-diving", "Men's Swimming and Diving", 3, 1, 0)])
+    assert render.series_summary(s) == ("Wabash leads in golf, basketball, and baseball. "
+                                        "DePauw leads the other four.")              # a list of three takes a serial comma
 
 
 def test_it_updates_by_itself_when_results_change():
     s = sports([("baseball", "Baseball", 2, 2, 0)])
-    assert render.series_summary(s) == "Baseball is even."
+    assert render.series_summary(s) == "Baseball is tied."
     s = sports([("baseball", "Baseball", 3, 2, 0)])
-    assert render.series_summary(s) == "DePauw leads baseball."
+    assert render.series_summary(s) == "DePauw leads in baseball."
+
+
+def test_no_count_in_the_summary_is_typed_in():
+    """"the other five" is counted from the records: a word up to twelve, digits after that."""
+    many = [(f"sport-{i}", f"Sport {chr(65 + i)}", 2, 1, 0) for i in range(13)]
+    s = sports([("mens-golf", "Men's Golf", 1, 2, 0)] + many)
+    assert render.series_summary(s) == "Wabash leads in golf. DePauw leads the other 13."
+    assert render.series_summary(sports([("mens-golf", "Men's Golf", 1, 2, 0)] + many[:12])).endswith("leads the other twelve.")
 
 
 def test_the_sentence_sits_under_the_all_sports_totals_and_before_the_cards(tmp_path):
@@ -133,7 +186,7 @@ def test_the_sentence_sits_under_the_all_sports_totals_and_before_the_cards(tmp_
     meta = page.index('class="overall-meta"')
     summary = page.index('class="series-summary"')
     assert meta < summary < page.index('class="not-included"') < page.index('class="sport"')
-    assert "DePauw leads football, though Wabash leads the Monon Bell era; Wabash leads basketball." in text_of(page)
+    assert "DePauw leads in football. Wabash leads in basketball. Wabash leads the Bell era." in text_of(page)
 
 
 def test_lists_of_three_or_more_use_a_serial_comma():
