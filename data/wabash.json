@@ -9760,9 +9760,9 @@
       "name": "Men's Swimming and Diving",
       "source_url": "https://sports.wabash.edu/sports/swimming-and-diving/opponent-history/depauw-university/4",
       "total_label": "points",
-      "games_played": 41,
+      "games_played": 42,
       "record": {
-        "depauw_wins": 26,
+        "depauw_wins": 27,
         "wabash_wins": 15,
         "ties": 0
       },
@@ -10218,6 +10218,17 @@
           "result": "W",
           "depauw": 193,
           "wabash": 106,
+          "note": null,
+          "boxscore": null
+        },
+        {
+          "date": "2026-12-04",
+          "season": "2026-2027",
+          "location": "away",
+          "site": "Crawfordsville, IN",
+          "result": "W",
+          "depauw": 202,
+          "wabash": 98,
           "note": null,
           "boxscore": null
         }

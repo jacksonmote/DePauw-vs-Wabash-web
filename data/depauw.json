@@ -6845,9 +6845,9 @@
       "name": "Men's Swimming and Diving",
       "source_url": "https://depauwtigers.com/sports/mens-swimming-and-diving/opponent-history/wabash/215",
       "total_label": "points",
-      "games_played": 30,
+      "games_played": 31,
       "record": {
-        "depauw_wins": 19,
+        "depauw_wins": 20,
         "wabash_wins": 11,
         "ties": 0
       },
@@ -7179,6 +7179,17 @@
           "result": "W",
           "depauw": 193,
           "wabash": 106,
+          "note": null,
+          "boxscore": null
+        },
+        {
+          "date": "2026-12-04",
+          "season": "2026-27",
+          "location": "away",
+          "site": "Crawfordsville, Ind.",
+          "result": "W",
+          "depauw": 202,
+          "wabash": 98,
           "note": null,
           "boxscore": null
         }

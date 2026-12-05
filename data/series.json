@@ -1,12 +1,12 @@
 {
   "schema_version": 2,
-  "updated_at": "2026-11-24T00:09:08+00:00",
+  "updated_at": "2026-12-05T03:04:45+00:00",
   "perspective": "DePauw",
   "totals": {
-    "depauw_wins": 537,
+    "depauw_wins": 538,
     "wabash_wins": 357,
     "ties": 20,
-    "games_played": 914
+    "games_played": 915
   },
   "sports": {
     "football": {
@@ -11894,17 +11894,17 @@
       "source_url": "https://depauwtigers.com/sports/mens-swimming-and-diving/opponent-history/wabash/215",
       "wabash_source_url": "https://sports.wabash.edu/sports/swimming-and-diving/opponent-history/depauw-university/4",
       "record": {
-        "depauw_wins": 26,
+        "depauw_wins": 27,
         "wabash_wins": 13,
         "ties": 0
       },
-      "games_played": 39,
+      "games_played": 40,
       "first_game": "1927-02-08",
-      "last_game": "2025-12-05",
-      "current_streak": "W1",
+      "last_game": "2026-12-04",
+      "current_streak": "W2",
       "points": {
-        "depauw": 4957,
-        "wabash": 4378
+        "depauw": 5159,
+        "wabash": 4476
       },
       "total_label": "points",
       "unit": [
@@ -11912,7 +11912,7 @@
         "meets"
       ],
       "sources": {
-        "both": 30,
+        "both": 31,
         "depauw_only": 0,
         "wabash_only": 9,
         "disputed": 2,
@@ -12454,6 +12454,18 @@
           "result": "W",
           "depauw": 193,
           "wabash": 106,
+          "note": null,
+          "boxscore": null,
+          "source": "both"
+        },
+        {
+          "date": "2026-12-04",
+          "season": "2026-27",
+          "location": "away",
+          "site": "Crawfordsville, Ind.",
+          "result": "W",
+          "depauw": 202,
+          "wabash": 98,
           "note": null,
           "boxscore": null,
           "source": "both"
