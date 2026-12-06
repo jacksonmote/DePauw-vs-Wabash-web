@@ -601,7 +601,7 @@ def test_scraper_failure_remains_tolerated_and_the_summary_takes_only_the_step_o
         "COMMIT": "${{ steps.commit.outcome }}",
     }
     outputs = workflow_jobs()["build"]["outputs"]
-    assert set(outputs) == {"problems", "scrape", "commit", "blocked"}            # validation has its own job now
+    assert set(outputs) == {"problems", "scrape", "commit", "blocked", "merge_failed"}   # validation has its own job
 
 
 def test_a_rejected_data_commit_does_not_stop_the_deploy_and_goes_to_the_data_branch_only():
@@ -638,12 +638,12 @@ def run_summary(tmp_path, scrape="success", commit="success", remerge="success",
 @pytest.mark.parametrize(
     ("scrape_result", "remerge", "expected"),
     [
-        ("success", "success", ["problems=false", "scrape=ok", "commit=ok", "blocked="]),
-        ("failure", "success", ["problems=true", "scrape=failed", "commit=ok", "blocked="]),
+        ("success", "success", ["problems=false", "scrape=ok", "commit=ok", "blocked=", "merge_failed="]),
+        ("failure", "success", ["problems=true", "scrape=failed", "commit=ok", "blocked=", "merge_failed="]),
         # an ordinary push reads nothing: the skipped Scrape step is not a failure ...
-        ("skipped", "success", ["problems=false", "scrape=skipped", "commit=ok", "blocked="]),
+        ("skipped", "success", ["problems=false", "scrape=skipped", "commit=ok", "blocked=", "merge_failed="]),
         # ... but then the re-merge made the data, so its failure is the scraper's
-        ("skipped", "failure", ["problems=true", "scrape=failed", "commit=ok", "blocked="]),
+        ("skipped", "failure", ["problems=true", "scrape=failed", "commit=ok", "blocked=", "merge_failed="]),
     ],
 )
 def test_summary_shell_reports_the_scrape_outcome(tmp_path, scrape_result, remerge, expected):
@@ -655,7 +655,7 @@ def test_summary_shell_reports_the_scrape_outcome(tmp_path, scrape_result, remer
 def test_summary_shell_turns_a_page_robots_txt_disallows_into_a_problem(tmp_path):
     lines, _, _ = run_summary(tmp_path, scrape="failure", blocked="https://depauwtigers.com/a\nhttps://sports.wabash.edu/b\n")
     assert lines == ["problems=true", "scrape=failed", "commit=ok",
-                     "blocked=https://depauwtigers.com/a https://sports.wabash.edu/b "]
+                     "blocked=https://depauwtigers.com/a https://sports.wabash.edu/b ", "merge_failed="]
 
 
 @needs_bash
@@ -669,7 +669,7 @@ def test_summary_shell_turns_a_page_robots_txt_disallows_into_a_problem(tmp_path
 )
 def test_summary_shell_reports_the_data_commit_outcome(tmp_path, commit_result, expected_tail, warns):
     lines, result, summary = run_summary(tmp_path, commit=commit_result)
-    assert lines == expected_tail + ["blocked="]
+    assert lines == expected_tail + ["blocked=", "merge_failed="]
     assert result.stdout.startswith("::warning title=Data commit::") == warns
     assert summary.exists() == warns
 
@@ -735,6 +735,7 @@ def test_report_names_the_problem_and_still_fails_the_run_after_the_deploy():
         "VALIDATE_JOB": "${{ needs.validate.result }}",
         "COMMIT": "${{ needs.build.outputs.commit }}",
         "BLOCKED": "${{ needs.build.outputs.blocked }}",
+        "MERGE_FAILED": "${{ needs.build.outputs.merge_failed }}",
     }
     assert "robots.txt now disallows pages the scraper needs" in report_text
     assert "The data commit to the data branch failed" in report_text
@@ -762,7 +763,7 @@ def test_report_shell_says_which_problem_it_was_and_always_fails(scrape, validat
     result = subprocess.run(
         ["bash", "-e", "-c", report["run"]],
         env={"PATH": os.environ["PATH"], "SCRAPE": scrape, "VALIDATION": validation, "VALIDATE_JOB": job_result,
-             "COMMIT": commit, "BLOCKED": ""},
+             "COMMIT": commit, "BLOCKED": "", "MERGE_FAILED": ""},
         stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False,
     )
     assert result.returncode == 1
@@ -918,7 +919,8 @@ def test_readme_documents_render_and_html_validation_in_its_own_job():
     assert "html validation never stops the build" in operator_text
     assert "if node cannot be set up the validation is skipped" in operator_text
     assert "a warning annotation and a run-summary note" in operator_text
-    assert "turns the run red for a scraper failure, a page robots.txt disallowed, a failed validation or a skipped validation" in operator_text
+    assert ("turns the run red for a scraper failure, a sport whose merge failed (named, last good data kept), a page "
+            "robots.txt disallowed, a failed validation or a skipped validation") in operator_text
     assert "separate `validate` job" in operator_text and "package-lock.json" in operator_text
     workflow_section = readme.split("what each run of `update-and-deploy.yml` does:", 1)[1].split("### why the merge works", 1)[0]
     assert "render" in workflow_section and "validate" in workflow_section and "commit" in workflow_section

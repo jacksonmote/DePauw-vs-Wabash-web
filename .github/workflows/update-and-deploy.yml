@@ -145,6 +145,7 @@ jobs:
       scrape: ${{ steps.summary.outputs.scrape }}
       commit: ${{ steps.summary.outputs.commit }}
       blocked: ${{ steps.summary.outputs.blocked }}
+      merge_failed: ${{ steps.summary.outputs.merge_failed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -162,18 +163,25 @@ jobs:
 
       # series.json lives on the data branch but is the merge of the saved copies and the rulings (main), so a
       # change to a ruling or to the merge code makes it stale until it is rebuilt. This does it without
-      # fetching. It may not stop the deploy: a ruling that finds nothing keeps that sport's last good data and
-      # exits non-zero, as in a normal scrape, and the tests below say so if it matters.
+      # fetching. It may not stop the deploy: a sport whose merge fails (a ruling that no longer finds its row)
+      # keeps its last good data and is written to MERGE_FAILED_FILE for the summary and the report job, and the
+      # step exits non-zero, as in a normal scrape.
       - name: Re-merge series.json from the saved copies
         id: remerge
         continue-on-error: true
+        env:
+          MERGE_FAILED_FILE: ${{ runner.temp }}/merge-failed.txt
         run: python scraper/scrape.py --remerge-only
 
       # Tests must pass before any source or publication step runs. Scraper failures remain tolerated
       # so validated fallback data can be published; the "report" job marks those runs red afterward,
-      # as it does for an HTML validation problem.
+      # as it does for an HTML validation problem. MERGE_FAILURES, set here and nowhere else, lets the one test
+      # that re-merges the live files skip a sport whose merge fails (it keeps its last good data and the report
+      # job names it), so one stale ruling does not stop every sport's updates. Pull-request checks stay hard.
       - name: Run tests
         id: tests
+        env:
+          MERGE_FAILURES: keep-last-good
         run: python -m pytest -q tests
 
       # The newest check time saved by an earlier run on main (a run that reads pages replaces it below).
@@ -193,6 +201,7 @@ jobs:
           ALLOW_SHRINK: ${{ inputs.allow_shrink }}
           APPLY_REVIEWED: ${{ inputs.apply_reviewed_changes }}
           SCOPE: ${{ needs.gate.outputs.scope }}
+          MERGE_FAILED_FILE: ${{ runner.temp }}/merge-failed.txt
         run: |
           args="--blocked-file $RUNNER_TEMP/robots-blocked.txt"
           if [ "$SCOPE" != "all" ]; then args="$args --only $SCOPE"; fi
@@ -249,7 +258,20 @@ jobs:
           blocked=""
           if [ -s "$RUNNER_TEMP/robots-blocked.txt" ]; then blocked=$(tr '\n' ' ' < "$RUNNER_TEMP/robots-blocked.txt"); fi
           if [ "$COMMIT" = "failure" ]; then commit=failed; else commit=ok; fi
-          if [ "$scrape" != "failed" ] && [ "$commit" = "ok" ] && [ -z "$blocked" ]; then problems=false; else problems=true; fi
+          merge_failed=""
+          if [ -s "$RUNNER_TEMP/merge-failed.txt" ]; then
+            merge_failed=$(sort -u "$RUNNER_TEMP/merge-failed.txt" | paste -sd ',' - | sed 's/,/, /g')
+          fi
+          if [ "$scrape" != "failed" ] && [ "$commit" = "ok" ] && [ -z "$blocked" ] && [ -z "$merge_failed" ]; then problems=false; else problems=true; fi
+          if [ -n "$merge_failed" ]; then
+            message="The merge failed for: $merge_failed. Each keeps its last good data while the other sports update and deploy. A ruling in data/overrides.json probably no longer finds its row: fix it in a pull request (pull-request checks fail until then). Review the Re-merge and Scrape step logs."
+            {
+              echo "## Warning: a sport's merge failed"
+              echo
+              echo "$message"
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning title=Merge failed::$message"
+          fi
           if [ "$commit" = "failed" ]; then
             message="The data commit to the data branch failed, so the stored data was not updated. Publishing continues with the data this run scraped; review the Commit if data changed step logs and the Protect data ruleset."
             {
@@ -264,6 +286,7 @@ jobs:
             echo "scrape=$scrape"
             echo "commit=$commit"
             echo "blocked=$blocked"
+            echo "merge_failed=$merge_failed"
           } >> "$GITHUB_OUTPUT"
 
   validate:
@@ -421,9 +444,9 @@ jobs:
 
   report:
     # A failed test or render stops the build directly. This turns the run red after the deployment attempt for
-    # the problems that do not stop publishing: a scraper failure, a page robots.txt now disallows (not requested,
-    # last good data kept), HTML validation that failed or was skipped (or whose job did not finish), or a data
-    # commit that was rejected.
+    # the problems that do not stop publishing: a scraper failure, a sport whose merge failed (last good data kept,
+    # named), a page robots.txt now disallows (not requested, last good data kept), HTML validation that failed or
+    # was skipped (or whose job did not finish), or a data commit that was rejected.
     needs: [build, deploy, validate]
     if: ${{ !cancelled() && needs.build.result == 'success' && (needs.build.outputs.problems == 'true' || needs.validate.result != 'success' || needs.validate.outputs.validation != 'ok') }}
     runs-on: ubuntu-24.04
@@ -435,9 +458,13 @@ jobs:
           VALIDATE_JOB: ${{ needs.validate.result }}
           COMMIT: ${{ needs.build.outputs.commit }}
           BLOCKED: ${{ needs.build.outputs.blocked }}
+          MERGE_FAILED: ${{ needs.build.outputs.merge_failed }}
         run: |
           if [ "$SCRAPE" = "failed" ]; then
             echo "The scraper reported a failure. Check the Scrape step logs (on a run that read no pages, the Re-merge step) and the deployment result."
+          fi
+          if [ -n "$MERGE_FAILED" ]; then
+            echo "The merge failed for: $MERGE_FAILED. Each keeps its last good data while the other sports update and deploy. A ruling in data/overrides.json probably no longer finds its row: fix it in a pull request."
           fi
           if [ -n "$BLOCKED" ]; then
             echo "robots.txt now disallows pages the scraper needs, so they were not requested and their last good data is kept: $BLOCKED"

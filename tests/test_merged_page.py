@@ -3,6 +3,7 @@ the two schools' schedules. Made-up series data, except where a test says it rea
 import csv
 import io
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -291,20 +292,43 @@ def test_the_error_form_asks_which_schools_record_looks_wrong():
 
 # ---- the real data files ---------------------------------------------------------------------- #
 
-def test_the_real_series_file_is_the_merge_of_the_two_raw_files():
-    series = json.loads((ROOT / "data" / "series.json").read_text(encoding="utf-8"))
-    depauw = json.loads((ROOT / "data" / "depauw.json").read_text(encoding="utf-8"))
-    wabash = json.loads((ROOT / "data" / "wabash.json").read_text(encoding="utf-8"))
+KEEP_LAST_GOOD = "keep-last-good"     # MERGE_FAILURES on the update workflow's test step, and nowhere else
+
+
+def series_is_the_merge(data: Path, keep_last_good: bool) -> list:
+    """Check that data/series.json is the merge of depauw.json, wabash.json and overrides.json; return the sports
+    skipped because their merge raised, which only `keep_last_good` allows (otherwise the merge's error is raised)."""
+    series = json.loads((data / "series.json").read_text(encoding="utf-8"))
+    depauw = json.loads((data / "depauw.json").read_text(encoding="utf-8"))
+    wabash = json.loads((data / "wabash.json").read_text(encoding="utf-8"))
     import merge
     cfg = {x["key"]: x for x in json.loads((ROOT / "scraper" / "sources.json").read_text(encoding="utf-8"))["sports"]}
-    rules = merge.load_overrides(ROOT / "data" / "overrides.json")
+    rules = merge.load_overrides(data / "overrides.json")
+    kept = []
     for key, s in series["sports"].items():
-        r = merge.merge_sport(depauw["sports"][key]["games"], wabash["sports"][key]["games"],
-                              season_months=cfg[key]["season_months"], rules=rules.get(key))
+        try:
+            r = merge.merge_sport(depauw["sports"][key]["games"], wabash["sports"][key]["games"],
+                                  season_months=cfg[key]["season_months"], rules=rules.get(key))
+        except Exception:               # the same the scraper's merge loop catches, so the two never disagree
+            if not keep_last_good:
+                raise
+            assert s["games"] and s["games_played"] == len(s["games"]), key       # its last good data is still there
+            kept.append(key)
+            continue
         assert r.games == s["games"] and r.stats == s["sources"], key
         assert s["games_played"] == len(r.games)
     totals = series["totals"]
     assert totals["games_played"] == sum(s["games_played"] for s in series["sports"].values())
+    return kept
+
+
+def test_the_real_series_file_is_the_merge_of_the_two_raw_files():
+    """series.json is the merge of the saved copies and the rulings. When a sport's merge raises (a ruling no longer
+    finds its row, say), the scraper keeps that sport's last good data and names it, and the run turns red. On a
+    pull request (and locally) that is a failure here, so a stale ruling is fixed before anything else merges. In
+    production (MERGE_FAILURES=keep-last-good, set only on the update workflow's test step) it skips that sport, so
+    the other sports keep updating and deploying instead of every run stopping at this test."""
+    series_is_the_merge(ROOT / "data", os.environ.get("MERGE_FAILURES") == KEEP_LAST_GOOD)
 
 
 def test_the_real_series_never_shows_a_placeholder_january_date(tmp_path):

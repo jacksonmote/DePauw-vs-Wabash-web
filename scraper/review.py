@@ -178,7 +178,7 @@ def rejected(school: str, c: dict, rules: list) -> dict | None:
 def touches_ruling(c: dict, school: str, rules: dict | None) -> bool:
     """Does the change edit a row that a ruling names (same_game, different_games, score, session_of, set_aside,
     found or note)? Approving it would make that ruling stale, and the sport's merge then fails loudly until
-    the ruling is fixed."""
+    the ruling is fixed (the sport keeps its last good data while the other sports carry on)."""
     named = set()
     for kind in ("same_game", "different_games", "score"):
         for r in (rules or {}).get(kind, []):
@@ -311,8 +311,9 @@ def _entry_lines(e: dict) -> list:
              f"  - now: {_game_text(e['new'])}"]
     if e.get("touches_ruling"):
         lines.append("  - ⚠ A ruling in `data/overrides.json` names this row. Approving the change makes that "
-                     "ruling stale, so the sport's merge fails until the ruling is fixed, and `series.json` "
-                     "stays on its last good merge meanwhile.")
+                     "ruling stale: until a pull request fixes the ruling, this sport's merge fails and it keeps "
+                     "its last good data in `series.json` while the other sports keep updating, every run turns "
+                     "red and names the sport, and every other pull request fails its checks.")
     lines.append(f"  - to reject, add to this sport's `keep_previous` list: `{snippet}`")
     return lines
 
