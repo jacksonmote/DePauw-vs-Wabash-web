@@ -836,8 +836,7 @@ def game_flags(key: str, g: dict, merged: bool) -> list:
         flags.append(f"Wabash’s record lists this game {place_words(theirs)}")
     v = g.get("wabash_version")
     if g.get("disputed") and v:
-        flags.append(f"DePauw’s record (DePauw-Wabash): {fmt_num(g['depauw'])}-{fmt_num(g['wabash'])} · "
-                     f"Wabash’s record (DePauw-Wabash): {fmt_num(v['depauw'])}-{fmt_num(v['wabash'])}")
+        flags.append(f"{record_version('DePauw', g)} · {record_version('Wabash', v)}")
     if g.get("score_known") is False:
         flags.append("Score not recorded; the result counts in the record but not in the point totals.")
     if g.get("score_order_reversed"):
@@ -854,6 +853,23 @@ def game_flags(key: str, g: dict, merged: bool) -> list:
     if note and g["result"] == "T" and g.get("source") == "both" and not g.get("disputed"):
         flags.append(note)
     return flags
+
+
+VERSION_WINNER = {"W": "DePauw won", "L": "Wabash won", "T": "a tie"}
+
+
+def version_scored(x: dict) -> bool:
+    """Does one school's version of a game (the game itself for DePauw's, its wabash_version for Wabash's) list a
+    score? DePauw's says so with score_known; Wabash's version has null scores when its page lists none."""
+    return facts.has_score(x) and x.get("depauw") is not None and x.get("wabash") is not None
+
+
+def record_version(who: str, x: dict) -> str:
+    """One school's version of a disputed game: its score, DePauw-Wabash, or, when that school's page lists no
+    score (a dispute can then only be about the winner), its result in words."""
+    if not version_scored(x):
+        return f"{who}’s record: {VERSION_WINNER[x['result']]}, score not recorded"
+    return f"{who}’s record (DePauw-Wabash): {fmt_num(x['depauw'])}-{fmt_num(x['wabash'])}"
 
 
 def result_html(g: dict) -> str:
@@ -1781,8 +1797,10 @@ def render_csv(data: dict) -> str:
                              safe_url(g.get("boxscore")) or "", csv_text(g.get("source", "depauw")),
                              "yes" if date_known(g) else "no", "yes" if g.get("disputed") else "no",
                              "yes" if g.get("date_differs") else "no", csv_text(g.get("wabash_date")),
-                             f"{fmt_csv_num(g['depauw'])}-{fmt_csv_num(g['wabash'])}" if g.get("disputed") and v else "",
-                             f"{fmt_csv_num(v['depauw'])}-{fmt_csv_num(v['wabash'])}" if g.get("disputed") and v else "",
+                             f"{fmt_csv_num(g['depauw'])}-{fmt_csv_num(g['wabash'])}"
+                             if g.get("disputed") and v and version_scored(g) else "",
+                             f"{fmt_csv_num(v['depauw'])}-{fmt_csv_num(v['wabash'])}"
+                             if g.get("disputed") and v and version_scored(v) else "",
                              csv_text(" ".join(ruled_flags(g))),
                              "yes" if g.get("place_differs") else "no",
                              csv_text((g.get("wabash_place") or {}).get("location")),

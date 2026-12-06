@@ -5,6 +5,8 @@ Decision 8: in production a sport whose merge raises keeps its last good data wh
 deploy, and the run still ends red and names the sport; the pull-request checks stay hard. Decision 7: a result
 letter its own score cannot support (a win at a level score, a tie at different scores) fails that page's check at
 parse time, so that school keeps its last good games for the sport."""
+import csv
+import io
 import json
 import os
 import subprocess
@@ -18,11 +20,14 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scraper"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import merge  # noqa: E402
+import render  # noqa: E402
 import review  # noqa: E402
 import scrape  # noqa: E402
 from test_gameday import needs_bash, named_step, workflow_jobs  # noqa: E402
+from test_merge import g as merge_game, merged  # noqa: E402
 from test_merged_page import KEEP_LAST_GOOD, series_is_the_merge  # noqa: E402
 from test_overrides import same, write  # noqa: E402
+from test_real_data_invariants import result_problems  # noqa: E402
 from test_scrape import both_dir, fixture_dir, parse  # noqa: E402,F401  (pytest fixtures)
 
 FIX = ROOT / "tests" / "fixtures"
@@ -210,3 +215,42 @@ def test_the_readme_and_agents_say_one_stale_ruling_no_longer_stops_every_sport(
     assert "leaves the decision to the tests" not in readme
     assert "MERGE_FAILURES=keep-last-good" in agents and "Pull-request checks stay hard" in agents
     assert "a letter no swap explains" in agents and "A letter no swap can explain" in readme
+
+
+# ---- the merge: a DePauw row with no score takes Wabash's score only when it agrees (Jackson, 2026-12-06) ---- #
+# Before, the game took Wabash's score whatever its winner, so "DePauw L, no score" and Wabash's "DePauw won 70-60"
+# gave L 70-60: a result its own score contradicts, which the live-data test refuses, stopping every sport.
+
+def unscored(row):
+    return {**row, "depauw": None, "wabash": None, "score_known": False}
+
+
+def test_a_depauw_row_with_no_score_keeps_none_when_wabashs_score_names_the_other_winner():
+    r = merged([unscored(merge_game("2026-01-28", 60, 70))], [merge_game("2026-01-28", 70, 60)])
+    (x,) = r.games
+    assert (x["result"], x["depauw"], x["wabash"], x["score_known"]) == ("L", None, None, False)
+    assert x["disputed"] is True and x["wabash_version"] == {"result": "W", "depauw": 70, "wabash": 60}
+    assert r.stats["disputed"] == 1 and r.stats["both"] == 1
+    assert result_problems(r.games) == []                    # the live-data test's own check
+    assert render.score_text(x) == "Wabash won · score not recorded"
+    assert ("DePauw’s record: Wabash won, score not recorded · Wabash’s record (DePauw-Wabash): 70-60"
+            in render.game_flags("mens-basketball", x, True))
+
+
+def test_a_depauw_row_with_no_score_still_takes_a_wabash_score_that_agrees():
+    r = merged([unscored(merge_game("2026-01-28", 60, 70))], [merge_game("2026-01-28", 60, 70)])
+    (x,) = r.games
+    assert (x["result"], x["depauw"], x["wabash"]) == ("L", 60, 70)
+    assert "score_known" not in x and "disputed" not in x and result_problems(r.games) == []
+
+
+def test_a_wabash_version_with_no_score_is_said_in_words_and_left_blank_in_the_spreadsheet():
+    d = merged([unscored(merge_game("2026-01-28", 60, 70))], [merge_game("2026-01-28", 70, 60)]).games[0]
+    w = merged([merge_game("2026-01-28", 70, 60)], [unscored(merge_game("2026-01-28", 60, 70))]).games[0]
+    assert (w["result"], w["depauw"], w["wabash"], w["disputed"]) == ("W", 70, 60, True)
+    assert ("DePauw’s record (DePauw-Wabash): 70-60 · Wabash’s record: Wabash won, score not recorded"
+            in render.game_flags("mens-basketball", w, True))
+    rows = list(csv.DictReader(io.StringIO(render.render_csv(
+        {"sports": {"mens-basketball": {"name": "Men's Basketball", "games": [d, w]}}}))))
+    assert [(r["depauw_score"], r["depauw_record_score"], r["wabash_record_score"]) for r in rows] == [
+        ("", "", "70-60"), ("70", "70-60", "")]

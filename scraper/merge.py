@@ -52,7 +52,9 @@ Each merged game is a dict with the fields of a game in series.json plus:
                   listing no place, so it disagrees with nothing
   wabash_place    Wabash's {location, site} for such a game, from DePauw's point of view
   score_known     False when the school lists the result but no score (omitted when True); depauw and wabash
-                  are then null, and the game counts in the record but in no point total
+                  are then null, and the game counts in the record but in no point total. When DePauw's row has
+                  no score and Wabash's has one, the game takes Wabash's score only if the two results agree;
+                  otherwise it keeps none and is disputed, so a result never contradicts its score
   score_order_reversed  ["Wabash"] etc.: the school's page printed the two scores in the other order from
                   its result letter; the letter was trusted and the scores swapped (omitted otherwise)
   sessions        the running-score rows a session_of ruling set aside, on the meet they belong to
@@ -810,9 +812,12 @@ def _combine(game: dict, gd: dict, gw: dict, d_unknown: bool, w_unknown: bool) -
     else:
         # A school that lists no score for the meet cannot disagree about it: only the result can differ.
         differ = gd["result"] != gw["result"]
-        if not score_known(gd) and score_known(gw):
+        if not score_known(gd) and score_known(gw) and not differ:
             game["depauw"], game["wabash"] = gw["depauw"], gw["wabash"]      # the other school has the score
             game.pop("score_known", None)
+        # When the results differ, Wabash's score names the other winner, so it would contradict the result the
+        # game keeps (DePauw's): the game stays without a score ("score not recorded") and is disputed below,
+        # with Wabash's version beside it.
     if differ:
         game["disputed"] = True
         game["wabash_version"] = {"result": gw["result"], "depauw": gw["depauw"], "wabash": gw["wabash"]}

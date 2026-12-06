@@ -40,13 +40,23 @@ def test_each_sports_record_and_count_match_its_games(key):
     assert tally(s["games"]) == (s["record"]["depauw_wins"], s["record"]["wabash_wins"], s["record"]["ties"])
 
 
+def result_problems(games: list) -> list:
+    """The games whose result is not W, L or T, or contradicts the game's own score (a game with no score has
+    nothing to contradict)."""
+    bad = []
+    for g in games:
+        if g["result"] not in RESULTS:
+            bad.append((g["date"], g["result"]))
+        elif g.get("score_known", True):
+            expected = "W" if g["depauw"] > g["wabash"] else "L" if g["depauw"] < g["wabash"] else "T"
+            if g["result"] != expected:
+                bad.append((g["date"], g["result"], g["depauw"], g["wabash"]))
+    return bad
+
+
 @pytest.mark.parametrize("key", SPORTS)
 def test_every_result_is_valid_and_agrees_with_its_score(key):
-    for g in SPORTS[key]["games"]:
-        assert g["result"] in RESULTS, (key, g["date"])
-        if g.get("score_known", True):
-            expected = "W" if g["depauw"] > g["wabash"] else "L" if g["depauw"] < g["wabash"] else "T"
-            assert g["result"] == expected, (key, g["date"], g["depauw"], g["wabash"])
+    assert result_problems(SPORTS[key]["games"]) == [], key
 
 
 @pytest.mark.parametrize("key", SPORTS)

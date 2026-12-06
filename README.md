@@ -181,7 +181,7 @@ Each school's page for a sport is accepted only when its parsed wins, losses, ti
 1. Same date and same score.
 2. A row with no usable date matches a row from the same season with the same score. A date is unusable when it is a placeholder (a Wabash row dated Jan 1 to Jan 3, where Wabash keeps its oldest games) or falls in a month the sport is not played in (`season_months` in `sources.json`, for example basketball in September). The other row's date, if usable, is used; a date the schools list differently is flagged and shown. A row left with no usable date shows only its season or year.
 3. Dates within 2 days with the same score: one game, flagged as having different dates.
-4. Same date but a different score or result: one disputed game, DePauw's version counted.
+4. Same date but a different score or result: one disputed game, DePauw's version counted. When DePauw's row has no score and Wabash's has one, the game takes Wabash's score only if the two results agree; otherwise it keeps no score ("score not recorded") and is disputed, with Wabash's version beside it, so a result never contradicts its score.
 5. Dates within 2 days, the same winner and each score within 3 of the other's: one disputed game, also flagged as having different dates.
 6. Dates further apart with the same score, only when the dates differ by a single typo: the year off by one, the month off by one with the same day, or one digit wrong in the day. Two games are never merged across seasons in any other way.
 
