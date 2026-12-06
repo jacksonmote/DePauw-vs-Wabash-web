@@ -25,8 +25,9 @@ The window for a game (a sport's games on one date)
   starts   at the first game's scheduled start, or noon Eastern when no game on that date has a time;
   ends     when the history has as many games on that date as the schedule lists (the result is in, on
            either school's history page), or at 3 AM Eastern the next day, whichever comes first.
-A postponed game opens no window. A game that has just finished but is not in the history yet stays in
-data/upcoming.json (upcoming.carry_over), which is what keeps the window open until the result arrives.
+A postponed game opens no window. A game the schedule shows finished stays in data/upcoming.json (marked
+final) until the history has every game of its day (upcoming.settle_days), which is what keeps the window open
+until the last result arrives: a doubleheader whose game 1 is in reads 1 of 2, never 1 of 1.
 
 Phases shown by the banner, for games dated today (Eastern):
   pregame   before the start

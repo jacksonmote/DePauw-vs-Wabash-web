@@ -1,6 +1,6 @@
 """Game-day mode: the window rules the watcher and a game-day run's scope go by, the gate that decides what a run
-reads, the banner for each phase, the schedule carry-over that keeps a just-finished game visible until its result
-is in, and the workflow wiring."""
+reads, the banner for each phase, the schedule settling that keeps a just-finished game in the file until its day's
+results are in, and the workflow wiring."""
 import datetime as dt
 import hashlib
 import json
@@ -351,40 +351,70 @@ def test_the_page_points_at_the_matching_image_version_and_describes_it(tmp_path
     assert (out / "og-image.png").exists()
 
 
-# ---- carrying a just-finished game over --------------------------------- #
+# ---- keeping a just-finished game until the history has its day ------------ #
+# (The real page shapes, run through the scraper step by step, are in test_day_count.py.)
 
 TODAY = dt.date(2026, 11, 14)
 
 
-def test_a_game_that_dropped_off_the_schedule_is_kept_until_the_history_has_it():
-    kept = upcoming.carry_over([sched()], [], history_dates=[], canceled=set(), today=TODAY)
-    assert kept == [sched()]
-    assert upcoming.carry_over([sched()], [], history_dates=["2026-11-14"], canceled=set(), today=TODAY) == []
+def settle(new, old, history=(), canceled=(), today=TODAY):
+    return upcoming.settle_days(new, old, history_dates=list(history), canceled=set(canceled), today=today)
+
+
+def final(**kw):
+    return {**sched(**kw), "final": True}
+
+
+def test_a_game_the_schedule_marks_final_is_kept_until_the_history_has_it():
+    assert settle([final()], [sched()]) == [final()]
+    assert settle([final()], [sched()], ["2026-11-14"]) == []
+
+
+def test_a_game_that_dropped_off_the_page_altogether_is_carried_by_count_until_the_history_has_it():
+    assert settle([], [sched()]) == [sched()]
+    assert settle([], [sched()], ["2026-11-14"]) == []
 
 
 def test_it_is_still_kept_the_next_day_and_then_let_go():
-    assert upcoming.carry_over([sched()], [], history_dates=[], canceled=set(), today=dt.date(2026, 11, 15)) == [sched()]
-    assert upcoming.carry_over([sched()], [], history_dates=[], canceled=set(), today=dt.date(2026, 11, 16)) == []
+    assert settle([final()], [], today=dt.date(2026, 11, 15)) == [final()]
+    assert settle([], [sched()], today=dt.date(2026, 11, 15)) == [sched()]
+    assert settle([final()], [], today=dt.date(2026, 11, 16)) == []
+    assert settle([], [sched()], today=dt.date(2026, 11, 16)) == []
 
 
-def test_a_game_still_on_the_schedule_is_not_carried_twice_and_a_canceled_one_is_never_carried():
-    assert upcoming.carry_over([sched()], [sched()], history_dates=[], canceled=set(), today=TODAY) == []
-    assert upcoming.carry_over([sched()], [], history_dates=[], canceled={"2026-11-14"}, today=TODAY) == []
+def test_a_game_still_on_the_schedule_is_listed_once_and_a_canceled_one_is_never_carried():
+    assert settle([sched()], [sched()]) == [sched()]
+    assert settle([], [sched()], canceled=["2026-11-14"]) == []
 
 
 def test_a_game_from_the_future_or_a_postponed_one_is_not_carried():
-    assert upcoming.carry_over([sched("2026-11-20")], [], history_dates=[], canceled=set(), today=TODAY) == []
-    assert upcoming.carry_over([sched(status="postponed")], [], history_dates=[], canceled=set(), today=TODAY) == []
+    assert settle([], [sched("2026-11-20")]) == []
+    assert settle([], [sched(status="postponed")]) == []
+    assert settle([sched("2026-11-20")], []) == [sched("2026-11-20")]
 
 
-def test_for_a_doubleheader_only_the_game_that_dropped_off_and_is_missing_is_carried():
+def test_nothing_from_the_last_run_is_carried_while_the_schedule_lists_a_game_that_day():
+    """Changed on purpose in December 2026 (review findings M2 and S2): this test used to expect game 1 to be
+    carried beside game 2 only while the history lacked it, and then to drop it, leaving one scheduled game against
+    one result, which every check read as final while game 2 was still being played. Now the schedule's own rows are
+    the day's count: a finished game stays (marked final) until the history has every game of the day, and a row the
+    page no longer lists is never carried beside one it does (a moved start time would otherwise leave a phantom)."""
     g1, g2 = sched("2026-11-14", "12:00 PM"), sched("2026-11-14", "3:30 PM")
-    assert upcoming.carry_over([g1, g2], [g2], history_dates=[], canceled=set(), today=TODAY) == [g1]
-    assert upcoming.carry_over([g1, g2], [g2], history_dates=["2026-11-14"], canceled=set(), today=TODAY) == []
-    assert upcoming.carry_over([g1, g2], [], history_dates=["2026-11-14"], canceled=set(), today=TODAY) == [g2]
+    f1 = {**g1, "final": True}
+    assert settle([f1, g2], [g1, g2]) == [f1, g2]
+    assert settle([f1, g2], [g1, g2], ["2026-11-14"]) == [f1, g2]                  # 1 of 2: still open
+    assert settle([f1, g2], [g1, g2], ["2026-11-14"] * 2) == [g2]                  # both in: the finished one goes
+    assert settle([g2], [g1, g2]) == [g2]                                         # no carry beside a listed row
+    assert settle([], [g1, g2], ["2026-11-14"]) == [g2]                           # page listed nothing: by count
+    moved = sched("2026-11-14", "6:00 PM")
+    assert settle([moved], [sched("2026-11-14", "7:00 PM")]) == [moved]
 
 
-def test_the_parser_reports_canceled_dates_for_the_carry_over():
+def test_a_finished_game_from_an_earlier_day_never_stays():
+    assert settle([final(date="2026-11-12")], []) == []
+
+
+def test_the_parser_reports_canceled_dates_for_settling_the_day():
     head, row = (ROOT / "tests" / "fixtures" / "schedule-football.html").read_text(encoding="utf-8").split(
         'data-game-opponent-id="215"')
     row = row.replace('<div class="sidearm-schedule-game-conference-conference',

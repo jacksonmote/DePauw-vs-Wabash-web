@@ -425,7 +425,7 @@ A game's window, per sport and date:
 - It closes when the history pages (either school's) list as many games on that date as the schedule did, or at 3 AM Eastern the next day, whichever comes first. A postponed game opens no window.
 - Inside the window a run reads that sport's history and schedule pages at both schools (and nothing else), merges, stores data changes on the `data` branch and deploys.
 
-A schedule page can post the final score before the history page lists the game, and the scraper normally drops a finished game from `data/upcoming.json`. So that the window does not close early, a game dated today or yesterday that disappears from a schedule stays in the file until the history has it (unless the schedule marks it canceled, and never for more than a day).
+A schedule page can post the final score before the history page lists the game. So that the window does not close early, the schedule's own count of the day's games is kept (`upcoming.settle_days`): a game the schedule shows finished and dated today or yesterday stays in `data/upcoming.json`, marked `"final": true`, until the history has every game of that day, so a doubleheader stays open until both results are in, whichever page posts first. Nothing from the last run is carried beside a game the schedule still lists for that date, so a start time moved on game day, a TBA that gets a time or a game postponed on the day leaves no phantom game, and a game canceled on the day is simply not counted. Only when a schedule drops a date's games altogether are the last run's games for it carried, as many as the history is still missing. Nothing is kept for more than a day.
 
 The banner phases come from the same files: before the start, after the start until the history has the result, and final. The banner shows for the calendar day only (Eastern); it goes away at the first deploy after midnight (the next daily run at the latest), even if the window stays open until 3 AM so the result is still scraped.
 
@@ -705,7 +705,7 @@ scraper/
   scrape.py          fetch, parse and validate each page, keep last good data, run the merge, write data/
   merge.py           match the two schools' games (passes 0-6), disputes, rulings, flip Wabash's page
   review.py          the review hold: hold changes to old games; review_issue.py keeps the data-review issue
-  upcoming.py        schedule parser, multi-team filter, cross-check of the two schedules, carry-over
+  upcoming.py        schedule parser, multi-team filter, cross-check of the two schedules, a day's count of games
   gameday.py         the game-day gate, what each run reads, and the banner phases; timeutil.py is Eastern time without extra packages
   watcher.py         the game-day watcher: waits, starts an update every 15 minutes, hands over, stops
   politeness.py      the user agent, robots.txt and the per-host crawl delay (scraper and link check)
@@ -771,7 +771,7 @@ Only meets where DePauw's team swims Wabash's team head to head count toward the
 
 `data/pending-changes.json` holds the changes to old games waiting for review (`id`, `school`, `sport`, `kind`: `edited`, `added` or `removed`, `old` and `new` game versions, `source_url`, `first_seen`, and `touches_ruling` when it affects a row a ruling names). It is empty (`"changes": []`) when nothing waits, and is rewritten only when its content changes.
 
-`data/upcoming.json` holds, per sport, the two schedule URLs and the Wabash games not yet played (`date`, `time`, `time_note`, `location`, `site`, `status`, `doubleheader`, `source`), plus a game dated today or yesterday that has just finished and is not in the history yet. It has no timestamp, so it changes only when the schedule does.
+`data/upcoming.json` holds, per sport, the two schedule URLs and the Wabash games not yet played (`date`, `time`, `time_note`, `location`, `site`, `status`, `doubleheader`, `source`), plus the games dated today or yesterday that a schedule shows finished while the history lacks a game of that day (the same fields and `"final": true`; the key is written only on those). It has no timestamp, so it changes only when the schedule does.
 
 ## Contributing
 
