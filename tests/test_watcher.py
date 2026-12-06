@@ -386,10 +386,10 @@ def test_the_watcher_imports_nothing_outside_the_standard_library():
 
 # ---- what each kind of update run reads (gameday.plan) ------------------------------------------------------ #
 
-def plan(event, now="2026-11-14 14:00", schedule="", gameday_input=False, changed=(), running=False, **kw):
+def plan(event, now="2026-11-14 14:00", schedule="", gameday_input=False, changed=(), **kw):
     up, sports = world(**kw)
     return gameday.plan(et(now), event, schedule, gameday_input, list(changed) if changed is not None else None,
-                        running, up, sports)
+                        up, sports)
 
 
 def test_daily_and_hand_started_runs_read_every_sport():
@@ -399,18 +399,11 @@ def test_daily_and_hand_started_runs_read_every_sport():
 
 
 def test_a_game_day_run_reads_only_the_sport_playing_today():
-    assert plan("schedule", schedule=gameday.FREQUENT_CRON)[:2] == (True, "football")
     assert plan("workflow_dispatch", gameday_input=True)[:2] == (True, "football")
     # the watcher's final update after the result is in still reads the sport that just played
     assert plan("workflow_dispatch", now="2026-11-14 16:52", gameday_input=True, history=[result()])[:2] == (True, "football")
     # and a game-day update on a day without a game reads nothing
     assert plan("workflow_dispatch", now="2026-11-20 14:00", gameday_input=True)[:2] == (True, "")
-
-
-def test_the_30_minute_schedule_does_nothing_outside_a_window_and_stands_aside_for_the_watcher():
-    assert plan("schedule", now="2026-11-14 10:00", schedule=gameday.FREQUENT_CRON)[0] is False
-    run, scope, why = plan("schedule", schedule=gameday.FREQUENT_CRON, running=True)
-    assert run is False and "watcher is running" in why
 
 
 def test_a_push_reads_nothing_unless_it_changed_the_scraper_the_sources_or_the_python_lock():
@@ -512,7 +505,7 @@ def test_the_watcher_starts_on_a_jittered_schedule_by_hand_or_by_dispatch_never_
     cron = on["schedule"][0]["cron"]
     minutes = [int(m) for m in cron.split()[0].split(",")]
     assert len(minutes) == 6 and all(b - a == 10 for a, b in zip(minutes, minutes[1:]))       # every 10 minutes
-    assert 0 not in minutes and 30 not in minutes and cron != gameday.FREQUENT_CRON
+    assert 0 not in minutes and 30 not in minutes and cron not in gameday.DAILY_CRONS
     inputs = on["workflow_dispatch"]["inputs"]
     assert inputs["dry_run"]["type"] == "boolean" and inputs["dry_run"]["default"] is False
     assert inputs["relay"]["type"] == "boolean" and inputs["relay"]["default"] is False
@@ -582,7 +575,9 @@ def test_the_build_restores_the_last_check_time_and_saves_it_only_after_reading_
 
 def test_only_the_daily_runs_hand_off_to_the_watcher():
     job = UPDATE_FLOW["jobs"]["watcher-handoff"]
-    assert "'19 10 * * *'" in job["if"] and "'47 3 * * *'" in job["if"] and gameday.FREQUENT_CRON not in job["if"]
+    assert job["if"] == ("${{ github.ref == 'refs/heads/main' && (github.event.schedule == '19 10 * * *' || "
+                         "github.event.schedule == '47 3 * * *') }}")              # unchanged, typed out
+    assert tuple(sorted(gameday.DAILY_CRONS)) == tuple(sorted(["19 10 * * *", "47 3 * * *"]))
     assert "refs/heads/main" in job["if"] and "needs" not in job and job["timeout-minutes"] <= 5
     assert any("watcher.py handoff" in s.get("run", "") for s in job["steps"])
 
@@ -794,7 +789,7 @@ def test_the_test_dispatch_input_is_wired_through_both_jobs_and_ignored_by_the_o
 
 
 def test_a_game_day_update_on_a_day_without_a_game_reads_nothing_and_still_deploys():
-    run, scope, why = gameday.plan(et("2026-11-03 20:00"), "workflow_dispatch", "", True, None, False, *world())
+    run, scope, why = gameday.plan(et("2026-11-03 20:00"), "workflow_dispatch", "", True, None, *world())
     assert (run, scope) == (True, "") and "no game today" in why
 
 

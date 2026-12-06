@@ -430,7 +430,7 @@ def test_the_gate_line_is_read_as_the_gate_really_prints_it(tmp_path, capsys):
         return capsys.readouterr().out
     daily = gate("19 10 * * *")
     assert health.gate_scope("2026-11-20T10:19:44.1234567Z " + daily) == health.FULL_SCOPE == "all"
-    assert health.gate_scope(gate(gameday.FREQUENT_CRON)) == "(nothing)"
+    assert health.gate_scope(gate("7,37 * * * *")) == "(nothing)"          # a schedule the workflow no longer has
     assert health.gate_scope("run=true scope=football,mens-basketball: game-day update") == "football,mens-basketball"
     assert health.gate_scope("the job's log without the gate's line") is None
     first = "\ufeff2026-11-20T10:19:40.0000000Z run=true scope=all: a daily run\n"   # a log starts with a byte-order mark
@@ -497,7 +497,7 @@ class Runs:
 
 def test_the_newest_full_scrape_and_the_newest_deploy_are_found_and_the_search_stops_there():
     h = Runs()
-    h.add(9, ago(hours=1), scope="")                         # a 30-minute run the gate ended
+    h.add(9, ago(hours=1), scope="")                         # a run the gate stopped (as the old 30-minute ones did)
     h.add(8, ago(hours=2), scope="push")                     # a push: deployed, read nothing
     h.add(7, ago(hours=5), scope="football")                 # a game-day update: one sport only
     h.add(6, ago(hours=9), scope="all")                      # the daily run
