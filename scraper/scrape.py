@@ -649,14 +649,40 @@ def hold_changes(cfg: dict, parsed: dict, prev_raw: dict, new_raw: dict, pending
 
 def _carry(entry: dict, old: dict, history_dates: Optional[list], today: Optional[dt.date], canceled: list,
            name: str) -> None:
-    """Keep a game that just finished on the schedule file until the history has it (changes `entry`)."""
+    """Settle each recent date of the schedule file by counting (see upcoming.settle_days; changes `entry`): a
+    game that just finished stays until the history has every game of its day."""
     if history_dates is None or today is None:
         return
-    kept = upcoming.carry_over(old.get("games", []), entry["games"], history_dates=history_dates,
-                               canceled=set(canceled), today=today)
-    if kept:
-        entry["games"] = sorted(entry["games"] + kept, key=lambda g: g["date"])
-        print(f"INFO {name}: keeping {len(kept)} finished game(s) on the schedule until the history lists them")
+    listed = entry["games"]
+    entry["games"] = upcoming.settle_days(listed, old.get("games", []), history_dates=history_dates,
+                                          canceled=set(canceled), today=today)
+    held = [g for g in entry["games"] if g.get("final") or not any(g is x for x in listed)]
+    if held:
+        print(f"INFO {name}: keeping {len(held)} finished game(s) on the schedule until the history lists "
+              f"every game of the day")
+
+
+def saved_schedules(doc) -> dict:
+    """The sports of a saved data/upcoming.json, with the checks meetings.load_upcoming makes: an entry that is not
+    an object ("football": null) is skipped, and so is a game that is not an object or has no usable date. Anything
+    else is returned as it was, so a file with nothing damaged comes back unchanged."""
+    sports = doc.get("sports") if isinstance(doc, dict) else None
+    if not isinstance(sports, dict):
+        return {}
+    clean = {}
+    for key, entry in sports.items():
+        if not isinstance(entry, dict):
+            continue
+        games = entry.get("games") or []
+        good = []
+        for g in games if isinstance(games, list) else []:
+            try:
+                dt.date.fromisoformat(g["date"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            good.append(g)
+        clean[key] = entry if "games" not in entry or good == games else {**entry, "games": good}
+    return clean
 
 
 def scrape_schedules(cfg: dict, previous: dict, fixtures: Optional[Path], pacer,
@@ -665,9 +691,12 @@ def scrape_schedules(cfg: dict, previous: dict, fixtures: Optional[Path], pacer,
     """Upcoming Wabash games per sport, from both schools' schedule pages. Never raises: a schedule
     problem is a warning, and a school whose page did not load keeps its games from the last run.
 
-    `history` (sport key -> the merged game dates) and `today` (Eastern) switch on the carry-over of a game
-    that has just finished (see upcoming.carry_over): the game stays in the file until the history has it.
-    `only` limits the run to those sport keys; every other sport keeps its saved schedule untouched."""
+    `history` (sport key -> the merged game dates) and `today` (Eastern) switch on the keeping of a game that
+    has just finished (the parser's `finished_since`, then upcoming.settle_days): a finished game dated today or
+    yesterday stays in the file until the history has every game of its day.
+    `only` limits the run to those sport keys; every other sport keeps its saved schedule untouched.
+    A damaged entry in `previous` is left out (saved_schedules), never fatal."""
+    previous = saved_schedules({"sports": previous})
     sports = dict(previous)
     for sport in cfg["sports"]:
         key = sport["key"]
@@ -676,6 +705,8 @@ def scrape_schedules(cfg: dict, previous: dict, fixtures: Optional[Path], pacer,
         old = previous.get(key, {})
         got: dict = {}
         canceled: list = []
+        settle = today is not None and (history or {}).get(key) is not None
+        since = today - dt.timedelta(days=upcoming.CARRY_DAYS) if settle else None
         for school in ("depauw", "wabash"):
             sc = school_cfg(cfg, school)
             path = sport.get(sc["schedule"])
@@ -690,11 +721,14 @@ def scrape_schedules(cfg: dict, previous: dict, fixtures: Optional[Path], pacer,
                     html = page.read_text(encoding="utf-8")
                 else:
                     html = pacer.get(url)
-                games = upcoming.parse_schedule(html, opponent_id=sc["opponent_id"], canceled=canceled)
+                games = upcoming.parse_schedule(html, opponent_id=sc["opponent_id"], canceled=canceled,
+                                                finished_since=since)
                 if school == "wabash":
                     games = [upcoming.flip_location(g) for g in games]
                 got[school] = (url, games)
-                print(f"OK   {sport['name']:<16} {sc['name']:<7} schedule: {len(games)} game(s) not yet played")
+                ahead = sum(1 for g in games if not g.get("final"))
+                done = f", {len(games) - ahead} finished today or yesterday" if len(games) > ahead else ""
+                print(f"OK   {sport['name']:<16} {sc['name']:<7} schedule: {ahead} game(s) not yet played{done}")
             except Exception as exc:  # a schedule problem must never block the records
                 print(f"WARN {sport['name']:<16} {sc['name']:<7} schedule not updated: {exc}", file=sys.stderr)
         if not got:
@@ -847,10 +881,11 @@ def main(argv=None) -> int:
         return 1 if failures else 0
 
     old_upcoming = json.loads(args.upcoming_output.read_text(encoding="utf-8")) if args.upcoming_output.exists() else {}
+    old_sports = old_upcoming.get("sports", {}) if isinstance(old_upcoming, dict) else None
     history = {k: [g["date"] for g in v["games"] if g.get("date_known", True)] for k, v in out["sports"].items()}
-    new_upcoming = scrape_schedules(cfg, old_upcoming.get("sports", {}), args.fixtures, pacer,
+    new_upcoming = scrape_schedules(cfg, saved_schedules(old_upcoming), args.fixtures, pacer,
                                     history=history, today=to_eastern(now_utc())[0].date(), only=only)
-    if new_upcoming != old_upcoming.get("sports", {}) and not args.dry_run:
+    if new_upcoming != old_sports and not args.dry_run:      # a damaged file is written back without the damage
         write_if_changed(args.upcoming_output, {"schema_version": 1, "sports": new_upcoming})
 
     report_blocked(pacer.blocked, args.blocked_file)

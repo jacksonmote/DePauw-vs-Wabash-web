@@ -87,7 +87,7 @@ def no_network_and_no_outside_tools(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def scraper_clock_is_a_fixed_date(monkeypatch):
-    """scrape.now_utc stamps updated_at and picks "today" for the schedule carry-over. It starts at a fixed
+    """scrape.now_utc stamps updated_at and picks "today" for keeping a just-finished game on the schedule. It starts at a fixed
     instant and moves one second per call, so a test sees the same date every day, and one that checks a stamp
     stays put (or changes) between two runs still can."""
     ticks = itertools.count()

@@ -31,8 +31,10 @@ def load_upcoming(path: Path | None) -> dict:
         return {}
     clean = {}
     for key, entry in sports.items():
+        if not isinstance(entry, dict):
+            continue                  # a damaged entry ("football": null) is skipped like a damaged game
         games = []
-        for g in (entry.get("games") if isinstance(entry, dict) else None) or []:
+        for g in entry.get("games") or []:
             try:
                 dt.date.fromisoformat(g["date"])
             except (KeyError, TypeError, ValueError):
@@ -48,7 +50,8 @@ def split_games(games: list, history: list, today: dt.date) -> tuple[list, list]
 
     ahead   - games dated today or later, in date order (postponed ones are kept and marked), except a
               game the history already has: one played today is a result, not a meeting still ahead. For a
-              doubleheader with one game in the history, the first listed is the played one.
+              doubleheader with one game in the history, a game the schedule marks final is the played one,
+              and otherwise the first listed.
     pending - games from the last PENDING_DAYS days that are not in the history yet. A date counts as
               reported when the history has at least as many games on it as the schedule lists, so a
               doubleheader is not hidden by its first game.
@@ -57,12 +60,13 @@ def split_games(games: list, history: list, today: dt.date) -> tuple[list, list]
     for h in history:
         on_date[h["date"]] = on_date.get(h["date"], 0) + 1
 
-    ahead, played = [], dict(on_date)
-    for g in sorted((g for g in games if dt.date.fromisoformat(g["date"]) >= today), key=lambda g: g["date"]):
+    future = sorted((g for g in games if dt.date.fromisoformat(g["date"]) >= today), key=lambda g: g["date"])
+    played, done = dict(on_date), set()
+    for g in sorted(future, key=lambda g: not g.get("final")):     # finished games first, otherwise as listed
         if g.get("status") != "postponed" and played.get(g["date"], 0) > 0:
             played[g["date"]] -= 1       # the history already has this game (it was played today): not "ahead"
-            continue
-        ahead.append(g)
+            done.add(id(g))
+    ahead = [g for g in future if id(g) not in done]
     past = [g for g in games
             if g.get("status") != "postponed"          # a postponed game has no result to wait for
             and today - dt.timedelta(days=PENDING_DAYS) <= dt.date.fromisoformat(g["date"]) < today]

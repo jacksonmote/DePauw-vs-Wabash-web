@@ -11,10 +11,13 @@ comes from the visible game list.
 
 A game is kept when it has no result, is not canceled and its opponent name is not a multi-team event
 (is_multi_team: invitationals, relays, championships and the like, in every sport; swimming counts dual meets
-only). merge_schedules compares the two schools' lists (a game on both shows as DePauw lists it, any difference
-only logs a warning; a game only Wabash lists is marked as such), and carry_over keeps a game dated today or
-yesterday that has just left a schedule until the history has its result, so the game-day window stays open. Whether a game is "upcoming" or
-"result pending" is decided when the page is rendered, against today's date, not here.
+only). A finished game is kept too, marked `"final": true`, when the caller asks for the ones dated today or
+yesterday (`finished_since`), so the schedule itself says how many games a day has. merge_schedules compares the
+two schools' lists (a game on both shows as DePauw lists it, any difference only logs a warning; a game only Wabash
+lists is marked as such), and settle_days decides, date by date, which finished games stay in data/upcoming.json:
+all of them while the history has fewer games on that date than the schedule lists, so the game-day window stays
+open until every result is in (a doubleheader until both are). Whether a game is "upcoming" or "result pending" is
+decided when the page is rendered, against today's date, not here.
 """
 
 from __future__ import annotations
@@ -133,9 +136,15 @@ def is_multi_team(name: str) -> bool:
     return bool(MULTI_TEAM_RE.search(name or ""))
 
 
-def parse_schedule(html: str, *, opponent_id: int, canceled: Optional[list] = None) -> list:
+def parse_schedule(html: str, *, opponent_id: int, canceled: Optional[list] = None,
+                   finished_since: Optional[dt.date] = None) -> list:
     """The games against one opponent that have no result and are not canceled. When `canceled` is a list,
-    the dates of the canceled games are appended to it (scrape.py needs them to stop carrying a game over)."""
+    the dates of the canceled games are appended to it (settle_days counts a day with a canceled game by the
+    schedule's own rows).
+
+    With `finished_since`, a finished game dated on or after it is kept as well, in its place in the page's
+    order, with `"final": True` (its `status` is left as the page gives it). Older finished games are left out
+    silently, as without it. A game that is not finished never carries the key."""
     soup = BeautifulSoup(html, "html.parser")
     container = soup.select_one("ul.sidearm-schedule-games-container")
     if container is None:
@@ -156,10 +165,14 @@ def parse_schedule(html: str, *, opponent_id: int, canceled: Optional[list] = No
             if canceled is not None and (when := _game_date(li, season_year)):
                 canceled.append(when)
             continue
-        # A finished game has a result in the history page; the schedule only repeats it.
+        # A finished game has a result in the history page; the schedule only repeats it. One dated today or
+        # yesterday is kept when asked for, so the day's count of games comes from the schedule itself.
         classes = li.get("class", [])
-        if "sidearm-schedule-game-completed" in classes or re.match(r"^[WLT],?\s", status):
-            continue
+        finished = "sidearm-schedule-game-completed" in classes or bool(re.match(r"^[WLT],?\s", status))
+        if finished:
+            when = _game_date(li, season_year) if finished_since is not None else None
+            if when is None or when < finished_since.isoformat():
+                continue
 
         spans = [_text(s) for s in li.select(".sidearm-schedule-game-opponent-date > span")]
         m = DATE_RE.match(spans[0]) if spans else None
@@ -183,7 +196,7 @@ def parse_schedule(html: str, *, opponent_id: int, canceled: Optional[list] = No
                "away" if "sidearm-schedule-away-game" in classes else \
                "home" if "sidearm-schedule-home-game" in classes else "unknown"
 
-        games.append({
+        game = {
             "date": date,
             "time": clock,
             "time_note": time_note,
@@ -191,7 +204,10 @@ def parse_schedule(html: str, *, opponent_id: int, canceled: Optional[list] = No
             "site": _site(li),
             "status": "postponed" if POSTPONED_RE.search(tail) else "scheduled",
             "doubleheader": "(DH)" in _text(li.select_one(".sidearm-schedule-game-opponent-name")),
-        })
+        }
+        if finished:
+            game["final"] = True
+        games.append(game)
     return sorted(games, key=lambda g: g["date"])  # stable, so a doubleheader stays game 1 then game 2
 
 
@@ -228,7 +244,7 @@ def merge_schedules(label: str, depauw: list, wabash: list) -> tuple:
     A game on both schedules is shown as DePauw lists it (source "both"); any difference in date,
     time, site, place or status becomes a warning. A game only Wabash lists is shown too, with source
     "wabash". Games match by date first (a doubleheader pairs in order), then by dates a few days
-    apart. This never affects the records."""
+    apart. A game either school's schedule shows finished is `"final": True`. This never affects the records."""
     warnings = []
     pairs: dict = {}
     used_w: set = set()
@@ -269,6 +285,8 @@ def merge_schedules(label: str, depauw: list, wabash: list) -> tuple:
             for k in ("time", "site"):
                 if not game.get(k) and gw.get(k):
                     game[k] = gw[k]
+            if gw.get("final"):
+                game["final"] = True
         merged.append(game)
     for wi, gw in enumerate(wabash):
         if wi not in used_w:
@@ -284,33 +302,41 @@ def merge_schedules(label: str, depauw: list, wabash: list) -> tuple:
 CARRY_DAYS = 1
 
 
-def _clock_key(g: dict):
-    return g.get("time") or ""
+def settle_days(new: list, old: list, *, history_dates: list, canceled: set, today: dt.date) -> list:
+    """The games for data/upcoming.json: `new` (this run's merged schedule, finished games dated today or yesterday
+    included and marked final) with each date settled by counting.
 
+    A school's schedule page can show the final score before its history page does. Without the finished games
+    in the file, a game would vanish from it while still missing from the records, and the game-day job (which
+    compares the file with the history) would stop checking for the result; for a doubleheader it would read 1 of 1
+    as soon as game 1 is in. So for a date that is today or yesterday (Eastern; after CARRY_DAYS nothing lingers):
 
-def carry_over(old: list, new: list, *, history_dates: list, canceled: set, today: dt.date) -> list:
-    """Games from the last run that the schedule pages no longer list but the history does not have yet.
+      * the schedule lists a game on it (finished, still to come or postponed) or marks one canceled: the schedule
+        is the day's count. While the history has fewer games on the date than the schedule lists (postponed
+        games not counted), every game stays, finished ones included; once it has them all, the finished ones
+        go. Nothing from the last run is carried beside the schedule's rows, so a start time moved on the day, a
+        TBA that gets a time or a game postponed on the day leaves no phantom game.
+      * the schedule lists nothing on it any more (a page that dropped the rows altogether): the last run's games
+        on that date are carried by count, as many as the history is still missing, never a postponed one.
 
-    A school's schedule page can show the final score before its history page does. The scraper drops a
-    finished game, so without this the game would vanish from data/upcoming.json while it is still missing
-    from the records, and the game-day job (which reads that file) would stop checking for the result.
-    A game is carried only when it is dated today or yesterday (Eastern), it is no longer on the schedule
-    (matched by date and start time) and the history has fewer games on that date than have dropped off,
-    so for a doubleheader only the game that dropped off and is still missing is carried. A canceled game (`canceled`: dates the schedule marks canceled) is
-    never carried. After CARRY_DAYS it is dropped even if the result never arrives, so nothing lingers."""
+    On any other date a finished game is dropped and the rest are kept as listed."""
+    reported: dict = {}
+    for d in history_dates:
+        reported[d] = reported.get(d, 0) + 1
     out = []
-    for date in sorted({g["date"] for g in old}):
+    for date in sorted({g["date"] for g in new} | {g["date"] for g in old}):
+        listed = [g for g in new if g["date"] == date]
         age = (today - dt.date.fromisoformat(date)).days
-        if not 0 <= age <= CARRY_DAYS or date in canceled:
+        if not 0 <= age <= CARRY_DAYS:
+            out.extend(g for g in listed if not g.get("final"))
             continue
-        still = [_clock_key(g) for g in new if g["date"] == date]
-        dropped = []
-        for g in [g for g in old if g["date"] == date]:
-            if _clock_key(g) in still:
-                still.remove(_clock_key(g))     # this one is still on the schedule
-            elif g.get("status") != "postponed":
-                dropped.append(g)
-        waiting = len(dropped) - sum(1 for d in history_dates if d == date)   # dropped but not in the history yet
+        if listed or date in canceled:
+            playing = [g for g in listed if g.get("status") != "postponed"]
+            done = reported.get(date, 0) >= len(playing)
+            out.extend(g for g in listed if not (done and g.get("final")))
+            continue
+        gone = [g for g in old if g["date"] == date and g.get("status") != "postponed"]
+        waiting = len(gone) - reported.get(date, 0)          # dropped off the page and not in the history yet
         if waiting > 0:
-            out.extend(dropped[len(dropped) - waiting:])
+            out.extend(gone[len(gone) - waiting:])
     return out
