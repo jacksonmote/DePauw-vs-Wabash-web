@@ -785,8 +785,8 @@ def test_the_module_needs_no_package_to_import():
     names = {a.name.split(".")[0] for n in top if isinstance(n, ast.Import) for a in n.names}
     names |= {n.module.split(".")[0] for n in top if isinstance(n, ast.ImportFrom)}
     assert "requests" not in names and names <= set(__import__("sys").stdlib_module_names) | {
-        "__future__", "timeutil", "politeness"}
-    for local in ("politeness", "privacy"):     # the user agent's module and the one it reads the contact from
+        "__future__", "timeutil", "politeness", "mdtext"}
+    for local in ("politeness", "privacy", "mdtext"):   # the user agent's module, its contact's, the issue text's
         tree = ast.parse((Path(linkcheck.__file__).parent / f"{local}.py").read_text(encoding="utf-8"))
         imported = {a.name.split(".")[0] for n in tree.body if isinstance(n, ast.Import) for a in n.names} | {
             n.module.split(".")[0] for n in tree.body if isinstance(n, ast.ImportFrom) and n.module}

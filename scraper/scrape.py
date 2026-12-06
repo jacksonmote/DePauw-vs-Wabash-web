@@ -13,7 +13,9 @@ Safety rules, so a bad night never wipes good data:
     different scores) is NOT updated; that school's previous games for the sport are kept, the merge is
     redone from the two copies, and everything else still updates.
   * A school's page whose game count shrinks compared with its saved copy is NOT updated unless
-    --allow-shrink is passed.
+    --allow-shrink is passed. A removal of an old game that the review hold already keeps (waiting for
+    review, or rejected by a keep_previous ruling) is not counted, so after its first sighting the page
+    passes on ordinary runs and the removal is approved with --apply-reviewed alone (review.removals_excused).
   * Files are only rewritten when their content actually changed, so the scheduled job doesn't make
     empty commits.
   * A page whose own total ("Total Points/Goals/Runs") disagrees with its parsed games only gets a warning
@@ -57,7 +59,7 @@ import time
 from collections import Counter
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 from bs4 import BeautifulSoup
 
@@ -512,10 +514,13 @@ def legacy_depauw(previous_sports: dict) -> dict:
 
 
 def scrape_one(sc: dict, sport: dict, school: str, fixtures: Optional[Path], pacer,
-               previous: dict, allow_shrink: bool, total_warnings: Optional[list] = None):
+               previous: dict, allow_shrink: bool, total_warnings: Optional[list] = None,
+               excused: Optional[Callable[[list], int]] = None):
     """One school's history page for one sport: fetched, parsed and checked against that page's own
     summary. Returns the raw payload, or None when a fixture run has no page for this school.
-    Raises on anything wrong, and the caller keeps the last good copy."""
+    Raises on anything wrong, and the caller keeps the last good copy. `excused` is given the page's games
+    and says how many saved games missing from it the review hold already keeps; the game-count check does
+    not count those."""
     key = sport["key"]
     url = sc["base_url"].rstrip("/") + sport[sc["path"]]
     if fixtures:
@@ -535,13 +540,17 @@ def scrape_one(sc: dict, sport: dict, school: str, fixtures: Optional[Path], pac
               f"parsed games add up to {mismatch['parsed']} (difference {mismatch['difference']:+})", file=sys.stderr)
         if total_warnings is not None:
             total_warnings.append(mismatch)
+    dicts = game_dicts(games, school)
     old_count = previous.get(key, {}).get("games_played", 0)
     if len(games) < old_count and not allow_shrink:
-        raise ParseError(f"game count fell from {old_count} to {len(games)}; "
-                         f"rerun with --allow-shrink if that's expected")
+        held = excused(dicts) if excused else 0
+        if len(games) < old_count - held:
+            raise ParseError(f"game count fell from {old_count} to {len(games)}"
+                             + (f" ({held} removal(s) of old games already held for review or rejected)"
+                                if held else "")
+                             + "; rerun with --allow-shrink if that's expected")
     label = sport.get("total_label") or summary.total_label or "points"
-    return raw_payload(sport["name"], url, label, game_dicts(games, school),
-                       [{**r, "school": sc["name"]} for r in skipped])
+    return raw_payload(sport["name"], url, label, dicts, [{**r, "school": sc["name"]} for r in skipped])
 
 
 def merged_payload(sport: dict, raw: dict, rules: Optional[dict] = None) -> tuple:
@@ -835,6 +844,18 @@ def main(argv=None) -> int:
     total_warnings: list = []               # pages whose own total disagrees with their parsed games (warning only)
     loaded = 0
     parsed: dict = {}                       # (school, sport key) -> a page that passed its own checks
+
+    def excused(school: str, key: str) -> Callable[[list], int]:
+        """For the game-count check: how many saved games missing from this page the review hold already keeps
+        (review.removals_excused). The current season is worked out from what is known so far, which is never
+        later than what hold_changes sees, so this never excuses a removal the hold would let through."""
+        def count(games: list) -> int:
+            saved = {s: (prev_raw[s].get(key) or {}).get("games") for s in raw_paths}
+            current = review.current_season(*saved.values(), games,
+                                            *(parsed[(s, key)]["games"] for s in raw_paths if (s, key) in parsed))
+            return review.removals_excused(school, key, saved[school] or [], games, current, pending,
+                                           keep_rules.get(key, []))
+        return count
     for sport in ([] if args.remerge_only else cfg["sports"]):
         key = sport["key"]
         if only is not None and key not in only:
@@ -843,7 +864,7 @@ def main(argv=None) -> int:
             sc = school_cfg(cfg, school)
             try:
                 raw = scrape_one(sc, sport, school, args.fixtures, pacer, prev_raw[school], args.allow_shrink,
-                                 total_warnings)
+                                 total_warnings, excused(school, key))
                 if raw is None:
                     continue
                 parsed[(school, key)] = raw
