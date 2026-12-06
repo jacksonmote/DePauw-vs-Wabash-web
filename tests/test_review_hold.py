@@ -110,6 +110,10 @@ def test_rejecting_a_held_removal_clears_it_and_keeps_the_game(fixture_dir, tmp_
     assert "HOLD" not in capsys.readouterr().err
     assert pending(tmp_path) == []
     assert len(saved_lacrosse(tmp_path)) == 12
+    # from now on only the ruling covers the missing row (nothing is pending): later runs still pass
+    assert run(fixture_dir, tmp_path) == 0
+    assert "game count fell" not in capsys.readouterr().err
+    assert pending(tmp_path) == [] and len(saved_lacrosse(tmp_path)) == 12
 
 
 def test_the_first_sighting_of_a_removal_still_needs_allow_shrink(fixture_dir, tmp_path, capsys):
