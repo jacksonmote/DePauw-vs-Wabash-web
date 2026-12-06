@@ -182,22 +182,21 @@ def test_the_pending_entry_and_the_issue_say_that_a_session_row_belongs_to_a_rul
     assert "touches_ruling" not in e
 
 
-def test_a_change_to_only_the_box_score_link_of_an_old_game_is_held_like_any_other_edit():
-    """The link is compared with the rest of the game: an old game whose link appears, changes or goes is held for
-    review, and the saved game keeps the link it had. Spacing around a link is styling, not a change.
-
-    This pins the behavior as it is today. Jackson’s decision 6 of the 2026-11-23 review reverses the link
-    part (a change to only the link will no longer be held), in PR 5 of that review: PR 5 changes this test on
-    purpose."""
+def test_a_change_to_only_the_box_score_link_of_an_old_game_goes_straight_through():
+    """Jackson’s decision 6 of the 2026-11-23 review (PR 5 of that review changed this test on purpose; until
+    then such a change was held like any other edit): an old game whose link appears, changes or goes is not held,
+    and the saved game takes the new link, because the link changes no result and the issue would have nothing to
+    show. Spacing around a link is still styling, not a change. A link that changes together with anything else
+    stays part of that held change (tests/test_review_hold.py)."""
     link, other = "https://depauwtigers.com/boxscore.aspx?id=1957", "https://depauwtigers.com/boxscore.aspx?id=2057"
     this_year = game("2025-11-15", 41, 20)
     for before, after in ((link, other), (link, None), (None, link)):
         old = [game("1957-11-16", 37, 6, boxscore=before), this_year]
         new = [game("1957-11-16", 37, 6, boxscore=after), this_year]
         games, entries, _, _ = settle(old, new)
-        assert games == old and len(entries) == 1, (before, after)
-        [e] = entries
-        assert (e["kind"], e["old"]["boxscore"], e["new"]["boxscore"]) == ("edited", before, after)
+        assert games == new and entries == [], (before, after)
+        assert review.diff(old, new, 2025) == []
+        assert review.link_only(old[0], new[0])
         assert review.norm(old[0]) != review.norm(new[0])
         assert {k: v for k, v in review.norm(old[0]).items() if k != "boxscore"} == \
             {k: v for k, v in review.norm(new[0]).items() if k != "boxscore"}

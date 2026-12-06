@@ -57,6 +57,11 @@ Links within the site are checked separately, from the built files alone (intern
 pages must reach a page or file that was built, and every #fragment an id on its target page. That needs no
 network, so the tests run it on a full build on every pull request and before every deploy, rather than monthly.
 
+A redirect's address is the other site's text, so the report and the issue never put it in Markdown as it is:
+a web address is written as a link with spaces, angle brackets and control characters encoded, and anything that
+is not an http or https address as a code span (mdtext.url); a redirect to such an address is described in our
+own words.
+
 Standard library only at import time (requests is imported only by the live check), so the issue job can run
 this with the runner's own python3.
 """
@@ -75,6 +80,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import parse_qsl, quote, urldefrag, urljoin, urlparse
 
+import mdtext                      # other sites' text made safe for the report and the issue; standard library only
 import politeness                  # robots.txt and the crawl delay on the schools' sites; standard library only
 from politeness import USER_AGENT  # the scraper's user agent (the watcher sends it too; snapshot.py has its own)
 from timeutil import to_eastern   # standard library only, like this module
@@ -111,6 +117,8 @@ GENERAL_SEGMENT_MAX = 20   # characters: a lone path segment this short (/compan
 GENERAL_DETAIL = "probably broken (redirects to a general page)"
 BOT_CHECK_DETAIL = "redirects to a bot check or sign-in page (the site blocks automated checks)"
 ROBOTS_DETAIL = "redirects to a page robots.txt disallows (not requested)"
+# A redirect to an address that is not a web page (another scheme). The address is shown as "ended at", in a code span.
+BAD_REDIRECT_DETAIL = "redirects to an address that is not a web page"
 # Query keys a bot check or sign-in page uses to send the visitor on to the page they asked for (lowercase).
 RETURN_KEYS = {"next", "return", "return_to", "returnto", "returnurl", "return_url", "redirect", "redirect_to",
                "redirect_uri", "continue", "destination"}
@@ -403,7 +411,7 @@ def follow(method: str, url: str, transport, pacer: Pacer) -> dict:
             target = urldefrag(urljoin(current, location))[0]
             hops.append((resp.status, target))
             if urlparse(target).scheme not in ("http", "https"):
-                return {"status": resp.status, "error": "bad-redirect", "detail": f"redirects to {target}",
+                return {"status": resp.status, "error": "bad-redirect", "detail": BAD_REDIRECT_DETAIL,
                         "final_url": target, "hops": hops}
             current = target
             continue
@@ -735,7 +743,7 @@ def skipped_line(report: dict) -> str:
 
 
 def _md_url(url: str) -> str:
-    return "<" + url.replace("<", "%3C").replace(">", "%3E").replace(" ", "%20") + ">"
+    return mdtext.url(url)
 
 
 def link_lines(link: dict) -> list:
