@@ -178,7 +178,7 @@ def rejected(school: str, c: dict, rules: list) -> dict | None:
 def touches_ruling(c: dict, school: str, rules: dict | None) -> bool:
     """Does the change edit a row that a ruling names (same_game, different_games, score, session_of, set_aside,
     found or note)? Approving it would make that ruling stale, and the sport's merge then fails loudly until
-    the ruling is fixed."""
+    the ruling is fixed (the sport keeps its last good data while the other sports carry on)."""
     named = set()
     for kind in ("same_game", "different_games", "score"):
         for r in (rules or {}).get(kind, []):

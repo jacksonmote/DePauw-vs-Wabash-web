@@ -8,8 +8,9 @@ games are kept as they were read (data/depauw.json and data/wabash.json, both in
 view) and merged into data/series.json, which the site reads. The matching rules are in merge.py.
 
 Safety rules, so a bad night never wipes good data:
-  * A school's page for a sport that fails to load, parses to zero games, or disagrees with its own
-    summary is NOT updated; that school's previous games for the sport are kept, the merge is
+  * A school's page for a sport that fails to load, parses to zero games, disagrees with its own
+    summary, or lists a result its own score cannot support (a win or loss at a level score, a tie at
+    different scores) is NOT updated; that school's previous games for the sport are kept, the merge is
     redone from the two copies, and everything else still updates.
   * A school's page whose game count shrinks compared with its saved copy is NOT updated unless
     --allow-shrink is passed.
@@ -19,7 +20,9 @@ Safety rules, so a bad night never wipes good data:
     (total_warning): its games are kept and the exit code is unchanged.
   * A page that redirects to another site or to plain http, or is over MAX_PAGE_BYTES (10 MB), counts as failed to
     load (see fetch), so the same rule applies: that school's previous games are kept.
-  * Exit code is non-zero if any page failed, so the GitHub Action shows red.
+  * A sport whose merge fails (a ruling in overrides.json no longer finds its row) keeps its last good merged
+    data, and its name goes to the file MERGE_FAILED_FILE names, when set, for the workflow's report.
+  * Exit code is non-zero if any page or merge failed, so the GitHub Action shows red.
   * The "last checked" time (.checked-at, uncommitted) is written only after a live run in which
     at least one page loaded and validated. A run where every page failed leaves it alone.
 
