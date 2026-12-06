@@ -2,7 +2,8 @@
 The game-day watcher: keeps the site updating every 15 minutes during a DePauw vs. Wabash game.
 
 Why it exists: GitHub starts scheduled runs late or not at all when it is busy (on Nov 1, 2026 about one in
-ten of the 30-minute runs started), so a game-day window cannot rely on the schedule. Once any one watcher run
+ten of the update workflow's 30-minute runs started; that schedule was removed in December 2026, after two game
+days on which the watcher did all the work), so a game-day window cannot rely on a schedule. Once any one watcher run
 starts on a game day, it starts "Update data and deploy site" itself (workflow_dispatch, which GITHUB_TOKEN may
 do) every CADENCE until the window closes, so no further scheduled run has to fire.
 
@@ -16,7 +17,6 @@ Commands (each run from .github/workflows/gameday-watcher.yml, standard library 
                                                                    should this run watch? (writes watch=)
   python scraper/watcher.py watch [--relay --watched G] [--dry-run --now T | --test-dispatch]
                                                                    the loop below
-  python scraper/watcher.py running                                is a watcher run in progress? (running=)
   python scraper/watcher.py handoff                                a daily run starts the watcher on a game day
 
 The gate: watch when today (Eastern) has a game that is not postponed and whose window is open or still to
@@ -400,7 +400,7 @@ def test_dispatch(repo: str, token: str) -> int:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=("gate", "watch", "running", "handoff"))
+    ap.add_argument("command", choices=("gate", "watch", "handoff"))
     ap.add_argument("--dry-run", action="store_true", help="dispatch nothing; simulate the clock")
     ap.add_argument("--now", default="", help="pretend start time for a dry run (Eastern without an offset)")
     ap.add_argument("--relay", action="store_true", help="this run was started by a watcher handing over")
@@ -429,16 +429,6 @@ def main(argv=None) -> int:
         return 2
     if pretend:
         print(f"Pretend start time: {args.now} read as {fmt(pretend)}")
-    if args.command == "running":
-        try:
-            busy = bool(active_watchers(repo, token))
-        except Exception as exc:  # noqa: BLE001 - when GitHub cannot say, the 30-minute run goes ahead
-            print(f"could not list watcher runs ({exc}); assuming none is running")
-            busy = False
-        print(f"running={'true' if busy else 'false'}")
-        output(running="true" if busy else "false")
-        return 0
-
     if args.test_dispatch and args.command == "gate":
         print("watch=true: test dispatch (no game check): the watch job starts one game-day update and stops")
         output(watch="true")

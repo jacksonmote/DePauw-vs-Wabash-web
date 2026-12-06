@@ -134,7 +134,7 @@ def test_the_update_cadence_follows_the_game_day_schedule(site):
     assert "follows each school’s robots.txt" in t and "only that sport’s pages" in t
     workflow = (ROOT / ".github" / "workflows" / "update-and-deploy.yml").read_text(encoding="utf-8")
     crons = re.findall(r'- cron: "([^"]+)"', workflow)
-    assert len(crons) == 3 and crons.count(gameday.FREQUENT_CRON) == 1      # two daily runs plus the frequent one
+    assert crons == list(gameday.DAILY_CRONS)          # twice a day; during a game the watcher starts the updates
 
 
 def test_it_covers_every_topic_the_fans_need(site):

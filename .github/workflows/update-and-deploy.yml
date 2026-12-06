@@ -3,15 +3,14 @@ name: Update data and deploy site
 on:
   schedule:
     # Twice a day (UTC): 5:19 AM and 10:47 PM Eastern in standard time (6:19 AM and 11:47 PM in daylight time).
-    # GitHub often starts scheduled runs hours late (5 to 7 hours in late October 2026) or not at all, which is
-    # why game days rely on the game-day watcher (gameday-watcher.yml) rather than on this schedule.
+    # These are the only schedules, and they must match DAILY_CRONS in scraper/gameday.py (a test checks that);
+    # the gate stops a run started by any other schedule. GitHub often starts scheduled runs hours late (5 to 7
+    # hours in late October 2026) or not at all, so game days rely on the game-day watcher (gameday-watcher.yml),
+    # which starts this workflow every 15 minutes during a game (workflow_dispatch with gameday). The 30-minute
+    # game-day schedule this workflow used to have was removed in December 2026: on the Nov 14 and Dec 4 game
+    # days the watcher did all the work.
     - cron: "19 10 * * *"
     - cron: "47 3 * * *"
-    # Game-day mode: every 30 minutes, at jittered minutes. The "gate" job below ends these runs at once
-    # unless a DePauw vs. Wabash game is being played (see scraper/gameday.py), and also while the game-day
-    # watcher is running (it already starts an update every 15 minutes). The string must match
-    # FREQUENT_CRON in scraper/gameday.py; a test checks that.
-    - cron: "7,37 * * * *"
   push:
     branches: [main]
   workflow_dispatch:
@@ -39,8 +38,8 @@ permissions:
 # Scrape, render and deploy live in one workflow on purpose: a commit pushed with GITHUB_TOKEN
 # does not trigger other workflows, so a separate deploy workflow would never run.
 #
-# Concurrency is set on the jobs that change things (build, deploy), not on the whole workflow, so a
-# frequent run that the gate ends at once never queues behind or replaces a waiting push or scheduled run.
+# Concurrency is set on the jobs that change things (build, deploy), not on the whole workflow, so the gate
+# never waits in a queue, and a run the gate stops never replaces a waiting push, watcher or scheduled run.
 # Nothing is ever cancelled once it is running.
 #
 # Where the data lives: main holds the code and the hand-curated data files (overrides, alumni, endowment,
@@ -51,19 +50,17 @@ permissions:
 
 jobs:
   gate:
-    # Decides whether this run does the real work and which sports it reads from the schools (scope). Only the
-    # frequent game-day schedule can say no (outside a game-day window, or while the game-day watcher runs).
-    # Scope: every sport for the two daily schedules and a hand-started manual run; only the sports playing today
-    # for a game-day run (the frequent schedule inside a window, or a run the watcher started with gameday);
-    # nothing for a push to main, unless the push changed scrape.py, upcoming.py, merge.py, politeness.py,
-    # sources.json or requirements.txt (gameday.SCRAPE_ON_PUSH).
+    # Decides which sports this run reads from the schools (scope): every sport for the two daily schedules and a
+    # hand-started manual run; only the sports playing today for a game-day run (one the watcher started with
+    # gameday); nothing for a push to main, unless the push changed scrape.py, upcoming.py, merge.py,
+    # politeness.py, sources.json or requirements.txt (gameday.SCRAPE_ON_PUSH). It stops the run only when a
+    # schedule that is not one of the two daily ones started it (gameday.DAILY_CRONS).
     # Reads only the data files (fetched from the data branch) with the runner's own Python: no dependencies, no
     # scrape, no commit, no deploy. A fetch that fails fails the job; it never reads a missing schedule as "no games".
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     permissions:
       contents: read
-      actions: read # to see whether a game-day watcher run is in progress
     outputs:
       run: ${{ steps.gate.outputs.run }}
       scope: ${{ steps.gate.outputs.scope }}
@@ -76,13 +73,6 @@ jobs:
 
       - name: Get the data files from the data branch
         run: python3 scraper/databranch.py fetch --remote origin
-
-      - name: Is the game-day watcher running?
-        id: watcher
-        if: ${{ github.event.schedule == '7,37 * * * *' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 scraper/watcher.py running
 
       # A failed fetch (a first push, a rewritten history) leaves no list, and the gate then reads every sport.
       - name: Which files did this push change?
@@ -104,10 +94,9 @@ jobs:
           SCHEDULE: ${{ github.event.schedule }}
           EVENT: ${{ github.event_name }}
           GAMEDAY: ${{ inputs.gameday }}
-          WATCHER_RUNNING: ${{ steps.watcher.outputs.running }}
         run: >-
           python3 scraper/gameday.py gate --schedule "$SCHEDULE" --event "$EVENT" --gameday "$GAMEDAY"
-          --watcher-running "$WATCHER_RUNNING" --changed "$RUNNER_TEMP/changed.txt"
+          --changed "$RUNNER_TEMP/changed.txt"
 
   watcher-handoff:
     # On a game day the two daily runs also start the game-day watcher (gameday-watcher.yml): one more chance for

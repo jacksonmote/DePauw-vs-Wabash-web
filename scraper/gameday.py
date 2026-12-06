@@ -3,16 +3,19 @@ Game-day mode: when is a DePauw vs. Wabash game being played, and has its result
 
 Three things use this, and all need only the stored data (data/upcoming.json and data/series.json, fetched from the data branch):
 
-  * the gate (`python scraper/gameday.py gate`), the first and fastest job of the workflow. It decides whether
-    the run does anything and which sports it reads (`plan`):
-      daily schedule, hand-started manual run      every sport
-      game-day run (the 30-minute schedule inside  only the sports whose window is open (when none is, the
-        a window, or a run the watcher started)    sports whose game today has started or finished): `gameday_sports`
+  * the gate (`python scraper/gameday.py gate`), the first and fastest job of the workflow. It decides which
+    sports the run reads (`plan`):
+      one of the two daily schedules,              every sport
+        a hand-started manual run
+      game-day run (one the watcher started, or    only the sports whose window is open (when none is, the
+        a manual run with gameday ticked)          sports whose game today has started or finished): `gameday_sports`
       push to main                                 nothing (stored data, re-merged), unless the push changed the
                                                    scraper, sources.json or the locked Python packages
                                                    (requirements.txt; SCRAPE_ON_PUSH): then every sport
-    The 30-minute schedule does nothing outside a window, and inside one it also stands aside while the
-    game-day watcher (watcher.py) is running, since the watcher already starts an update every 15 minutes.
+      any other schedule                           the run stops at the gate (a schedule the workflow no longer
+                                                   has, say: never a full read the workflow did not ask for)
+    Game days rely on the game-day watcher (watcher.py), which starts an update every 15 minutes; the workflow
+    has no frequent schedule of its own (the 30-minute one was removed in December 2026).
   * the game-day watcher (watcher.py), which reuses the window rules below.
   * the page banner (render.py), which asks for the phase of each game being played today.
 
@@ -49,9 +52,9 @@ ROOT = Path(__file__).resolve().parent.parent
 UPCOMING = ROOT / "data" / "upcoming.json"
 SERIES = ROOT / "data" / "series.json"
 
-# The frequent schedule in the workflow, at jittered minutes (not :00 or :30, when GitHub is busiest).
-# A test checks that the workflow's cron line is exactly this string.
-FREQUENT_CRON = "7,37 * * * *"
+# The workflow's two daily schedules (UTC), at jittered minutes (not :00 or :30, when GitHub is busiest). They are
+# its only schedules: a test checks that the workflow's cron lines are exactly these, in this order.
+DAILY_CRONS = ("19 10 * * *", "47 3 * * *")
 
 # A push to main reads nothing from the schools unless it changed one of these (a parser fix or a new sport
 # should go live with fresh data, not wait for the next daily run). requirements.txt is here so a change to the
@@ -110,8 +113,8 @@ def todays_games(now: dt.datetime, upcoming: dict, sports: dict) -> list:
 
 
 def open_windows(now: dt.datetime, upcoming: dict, sports: dict) -> list:
-    """Reasons the frequent run should do real work right now, one per sport whose window is open. Games
-    dated yesterday are looked at too, because a window runs until 3 AM the next day."""
+    """Why a game-day window is open right now, one reason per sport whose window is open (the watcher's status
+    line). Games dated yesterday are looked at too, because a window runs until 3 AM the next day."""
     today = to_eastern(now)[0].date()
     reasons = []
     for date in (today - dt.timedelta(days=1), today):
@@ -148,18 +151,16 @@ def gameday_sports(now: dt.datetime, upcoming: dict, sports: dict) -> list:
     return [k for k in sports if k in keys]
 
 
-def plan(now: dt.datetime, event: str, schedule: str, gameday_input: bool, changed, watcher_running: bool,
+def plan(now: dt.datetime, event: str, schedule: str, gameday_input: bool, changed,
          upcoming: dict | None, sports: dict | None) -> tuple[bool, str, str]:
     """(run?, scope, why). Scope is ALL, "" (read nothing: stored data only) or comma-separated sport keys.
     `changed` is the list of files a push changed, or None when it could not be worked out (then the push
-    reads everything, the safe side for correctness). `watcher_running` matters only for the frequent schedule."""
-    if event == "schedule" and schedule == FREQUENT_CRON:
-        run, why = gate(now, schedule, upcoming, sports)
-        if not run:
-            return False, "", why
-        if watcher_running:
-            return False, "", "a game-day window is open, but the game-day watcher is running and starts the updates"
-        return True, ",".join(gameday_sports(now, upcoming, sports)), why
+    reads everything, the safe side for correctness). The only run that stops here is one started by a schedule
+    that is not one of DAILY_CRONS (GitHub firing a schedule after it was taken out of the workflow, say): it
+    reads nothing rather than every sport, so no schedule the workflow does not have can add requests to the
+    schools' sites."""
+    if event == "schedule" and schedule not in DAILY_CRONS:
+        return False, "", f"a schedule this workflow does not have ({schedule or 'none named'}), so it reads nothing"
     if event == "workflow_dispatch" and gameday_input:
         keys = gameday_sports(now, upcoming, sports)
         return True, ",".join(keys), ("game-day update: reads " + ", ".join(keys) if keys
@@ -182,17 +183,6 @@ def load_inputs(upcoming_path: Path = UPCOMING, series_path: Path = SERIES) -> t
     return upcoming, sports
 
 
-def gate(now: dt.datetime, schedule: str, upcoming: dict, sports: dict) -> tuple[bool, str]:
-    """Should this workflow run do the real work? Only the frequent schedule is ever skipped: every other
-    trigger (the two daily schedules, a push to main, a manual run) always runs."""
-    if schedule != FREQUENT_CRON:
-        return True, "not a frequent run, so it always runs"
-    reasons = open_windows(now, upcoming, sports)
-    if reasons:
-        return True, "game-day window open: " + "; ".join(reasons)
-    return False, "no game-day window is open"
-
-
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="command", required=True)
@@ -202,7 +192,6 @@ def main(argv=None) -> int:
     g.add_argument("--gameday", default="", help="'true' when the game-day watcher started this run")
     g.add_argument("--changed", type=Path, help="for a push: a file listing the changed paths, one per line "
                                                 "(missing: the changes are unknown and every sport is read)")
-    g.add_argument("--watcher-running", default="", help="'true' when a game-day watcher run is in progress")
     g.add_argument("--now", help="ISO time with an offset, for local checks only (default: the real time)")
     g.add_argument("--upcoming", type=Path, default=UPCOMING)
     g.add_argument("--series", type=Path, default=SERIES)
@@ -216,11 +205,9 @@ def main(argv=None) -> int:
     if args.changed is not None and args.changed.is_file():
         changed = [line.strip() for line in args.changed.read_text(encoding="utf-8").splitlines() if line.strip()]
     try:
-        needs_data = (event == "schedule" and args.schedule == FREQUENT_CRON) or (
-            event == "workflow_dispatch" and gameday_input)
+        needs_data = event == "workflow_dispatch" and gameday_input
         upcoming, sports = load_inputs(args.upcoming, args.series) if needs_data else (None, None)
-        run, scope, why = plan(now, event, args.schedule, gameday_input, changed, args.watcher_running == "true",
-                               upcoming, sports)
+        run, scope, why = plan(now, event, args.schedule, gameday_input, changed, upcoming, sports)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         print(f"gate could not read the data files: {exc!r}", file=sys.stderr)
         _output(False, "")

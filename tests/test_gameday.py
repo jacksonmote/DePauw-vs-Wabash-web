@@ -1,5 +1,6 @@
-"""Game-day mode: the gate that decides whether a frequent run does anything, the banner for each phase, the
-schedule carry-over that keeps a just-finished game visible until its result is in, and the workflow wiring."""
+"""Game-day mode: the window rules the watcher and a game-day run's scope go by, the gate that decides what a run
+reads, the banner for each phase, the schedule carry-over that keeps a just-finished game visible until its result
+is in, and the workflow wiring."""
 import datetime as dt
 import hashlib
 import json
@@ -25,7 +26,7 @@ import upcoming  # noqa: E402
 from test_render import build, game, lacrosse, sport, text_of  # noqa: E402
 from timeutil import from_eastern  # noqa: E402
 
-FREQ = gameday.FREQUENT_CRON
+REMOVED_CRON = "7,37 * * * *"     # the 30-minute game-day schedule, removed in December 2026
 WORKFLOW = (ROOT / ".github" / "workflows" / "update-and-deploy.yml").read_text(encoding="utf-8")
 
 
@@ -55,69 +56,80 @@ def inputs(games=(), history=(), key="football", name="Football"):
     return up, sports
 
 
-def gate(now, games=(), history=(), schedule=FREQ):
+def window(now, games=(), history=()):
+    """(is a game-day window open?, why) from gameday.open_windows: the rules the watcher goes by (watcher.status,
+    and watcher.open_keys follows the same rules)."""
     up, sports = inputs(games, history)
-    return gameday.gate(et(now), schedule, up, sports)
+    reasons = gameday.open_windows(et(now), up, sports)
+    return bool(reasons), "; ".join(reasons)
 
 
-# ---- the gate ------------------------------------------------------------ #
+# ---- the game-day window ------------------------------------------------- #
 
-def test_no_game_scheduled_means_the_frequent_run_does_nothing():
-    run, why = gate("2026-11-14 14:00")
-    assert run is False and "no game-day window" in why
-
-
-def test_before_the_window_opens_nothing_runs():
-    assert gate("2026-11-14 13:06", [sched()])[0] is False        # a minute before the 1:07 PM start
-    assert gate("2026-11-13 20:00", [sched()])[0] is False        # the night before
-    assert gate("2026-11-14 07:07", [sched()])[0] is False        # game day morning: the daily run covers it
+def test_no_game_scheduled_means_no_window_is_open():
+    assert window("2026-11-14 14:00") == (False, "")
 
 
-def test_inside_the_window_the_run_does_the_real_work():
-    assert gate("2026-11-14 13:07", [sched()])[0] is True         # exactly at the start
-    assert gate("2026-11-14 16:37", [sched()])[0] is True
-    assert gate("2026-11-14 23:37", [sched()])[0] is True
-    run, why = gate("2026-11-14 14:07", [sched()])
-    assert run and "Football 2026-11-14: 0 of 1 result(s) in" in why
+def test_before_the_window_opens_it_is_closed():
+    assert window("2026-11-14 13:06", [sched()])[0] is False        # a minute before the 1:07 PM start
+    assert window("2026-11-13 20:00", [sched()])[0] is False        # the night before
+    assert window("2026-11-14 07:07", [sched()])[0] is False        # game day morning: the daily run covers it
 
 
-def test_once_the_result_is_on_a_history_page_the_run_stops():
-    assert gate("2026-11-14 16:37", [sched()], [played("2026-11-14")])[0] is False
+def test_inside_the_window_it_is_open():
+    assert window("2026-11-14 13:07", [sched()])[0] is True         # exactly at the start
+    assert window("2026-11-14 16:37", [sched()])[0] is True
+    assert window("2026-11-14 23:37", [sched()])[0] is True
+    assert window("2026-11-14 14:07", [sched()]) == (True, "Football 2026-11-14: 0 of 1 result(s) in")
+
+
+def test_once_the_result_is_on_a_history_page_the_window_closes():
+    assert window("2026-11-14 16:37", [sched()], [played("2026-11-14")])[0] is False
 
 
 def test_the_window_closes_at_3_am_eastern_the_next_day():
-    assert gate("2026-11-15 02:59", [sched()])[0] is True          # the carried game, result still missing
-    assert gate("2026-11-15 03:00", [sched()])[0] is False
-    assert gate("2026-11-15 12:00", [sched()])[0] is False
+    assert window("2026-11-15 02:59", [sched()])[0] is True          # the carried game, result still missing
+    assert window("2026-11-15 03:00", [sched()])[0] is False
+    assert window("2026-11-15 12:00", [sched()])[0] is False
 
 
 def test_a_game_with_no_time_opens_at_noon_eastern():
-    assert gate("2026-11-14 11:59", [sched(time=None)])[0] is False
-    assert gate("2026-11-14 12:00", [sched(time=None)])[0] is True
+    assert window("2026-11-14 11:59", [sched(time=None)])[0] is False
+    assert window("2026-11-14 12:00", [sched(time=None)])[0] is True
 
 
 def test_a_doubleheader_stays_open_until_both_results_are_in():
     dh = [sched("2027-04-28", "12:00 PM", site="Goodrich Ballpark, Crawfordsville, IN"),
           sched("2027-04-28", "3:30 PM", site="Goodrich Ballpark, Crawfordsville, IN")]
-    assert gate("2027-04-28 11:59", dh)[0] is False
-    assert gate("2027-04-28 12:07", dh)[0] is True                  # opens at the first game's start
-    assert gate("2027-04-28 15:37", dh, [played("2027-04-28", "W", 5, 3)])[0] is True       # one of two
-    assert gate("2027-04-28 17:37", dh, [played("2027-04-28", "W", 5, 3), played("2027-04-28", "L", 2, 4)])[0] is False
+    assert window("2027-04-28 11:59", dh)[0] is False
+    assert window("2027-04-28 12:07", dh)[0] is True                  # opens at the first game's start
+    assert window("2027-04-28 15:37", dh, [played("2027-04-28", "W", 5, 3)])[0] is True       # one of two
+    assert window("2027-04-28 17:37", dh, [played("2027-04-28", "W", 5, 3), played("2027-04-28", "L", 2, 4)])[0] is False
 
 
 def test_a_postponed_game_opens_no_window():
-    assert gate("2026-11-14 14:00", [sched(status="postponed")])[0] is False
-
-
-def test_only_the_frequent_schedule_can_be_skipped():
-    for schedule in ("", "19 10 * * *", "47 3 * * *"):               # push / dispatch, and the two daily crons
-        run, why = gate("2026-11-14 04:00", [], schedule=schedule)
-        assert run is True and "always runs" in why
+    assert window("2026-11-14 14:00", [sched(status="postponed")])[0] is False
 
 
 def test_a_game_with_no_usable_date_in_the_history_never_counts_as_the_result():
     undated = {**played("2026-11-14"), "date_known": False}
-    assert gate("2026-11-14 16:37", [sched()], [undated])[0] is True
+    assert window("2026-11-14 16:37", [sched()], [undated])[0] is True
+
+
+# ---- the gate: what a run reads, and the one run it stops ---------------- #
+
+def test_only_a_schedule_the_workflow_does_not_have_stops_the_run():
+    """The daily schedules, pushes and manual runs (the watcher's included) always run. A run started by any other
+    schedule (the removed 30-minute one firing late, say) stops at the gate and reads nothing, even inside a
+    game-day window, where the old 30-minute run read the sport being played."""
+    up, sports = inputs([sched()])
+    for event, schedule, gameday_input in (("schedule", "19 10 * * *", False), ("schedule", "47 3 * * *", False),
+                                           ("workflow_dispatch", "", False), ("workflow_dispatch", "", True),
+                                           ("push", "", False)):
+        assert gameday.plan(et("2026-11-14 14:00"), event, schedule, gameday_input, [], up, sports)[0] is True
+    for schedule in (REMOVED_CRON, "", "19 10 * * 1"):
+        run, scope, why = gameday.plan(et("2026-11-14 14:00"), "schedule", schedule, False, None, up, sports)
+        assert (run, scope) == (False, "") and "a schedule this workflow does not have" in why
 
 
 def test_the_cli_reads_the_committed_files_and_writes_only_the_output_file(tmp_path, monkeypatch, capsys):
@@ -128,23 +140,30 @@ def test_the_cli_reads_the_committed_files_and_writes_only_the_output_file(tmp_p
     out = tmp_path.parent / f"{tmp_path.name}-output.txt"
     monkeypatch.setenv("GITHUB_OUTPUT", str(out))
 
-    code = gameday.main(["gate", "--schedule", FREQ, "--now", "2026-11-12T12:00:00-05:00",
-                         "--upcoming", str(up), "--series", str(series)])
-    assert code == 0 and out.read_text() == "run=false\nscope=\n"
-    assert "run=false scope=(nothing): no game-day window is open" in capsys.readouterr().out
-    assert {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in tmp_path.iterdir()} == before   # no commits to make
+    def gate(*args, now):
+        out.unlink(missing_ok=True)
+        code = gameday.main(["gate", *args, "--now", now, "--upcoming", str(up), "--series", str(series)])
+        return code, out.read_text(), capsys.readouterr().out
 
-    out.unlink()
-    gameday.main(["gate", "--schedule", FREQ, "--now", "2026-11-14T14:00:00-05:00",
-                  "--upcoming", str(up), "--series", str(series)])
-    assert out.read_text() == "run=true\nscope=football\n"
+    watcher_run = ("--event", "workflow_dispatch", "--gameday", "true")     # what the watcher's dispatch passes
+    code, written, printed = gate(*watcher_run, now="2026-11-12T12:00:00-05:00")
+    assert code == 0 and written == "run=true\nscope=\n"
+    assert "run=true scope=(nothing): game-day update, but no game today: reads nothing" in printed
+    assert {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in tmp_path.iterdir()} == before   # no commits to make
+    code, written, printed = gate(*watcher_run, now="2026-11-14T14:00:00-05:00")
+    assert code == 0 and written == "run=true\nscope=football\n"
+    assert "run=true scope=football: game-day update: reads football" in printed
+    code, written, printed = gate("--schedule", REMOVED_CRON, now="2026-11-14T14:00:00-05:00")   # in the window
+    assert code == 0 and written == "run=false\nscope=\n"
+    assert "run=false scope=(nothing): a schedule this workflow does not have (7,37 * * * *)" in printed
+    assert {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in tmp_path.iterdir()} == before
 
 
 def test_the_gate_stops_and_says_so_when_it_cannot_read_the_data(tmp_path, monkeypatch, capsys):
     out = tmp_path / "out.txt"
     monkeypatch.setenv("GITHUB_OUTPUT", str(out))
-    code = gameday.main(["gate", "--schedule", FREQ, "--now", "2026-11-14T14:00:00-05:00",
-                         "--series", str(tmp_path / "missing.json"),
+    code = gameday.main(["gate", "--event", "workflow_dispatch", "--gameday", "true",
+                         "--now", "2026-11-14T14:00:00-05:00", "--series", str(tmp_path / "missing.json"),
                          "--upcoming", str(tmp_path / "missing2.json")])
     assert code == 1 and out.read_text() == "run=false\nscope=\n" and "could not read" in capsys.readouterr().err
 
@@ -190,9 +209,10 @@ def test_a_game_day_run_reads_an_evening_game_from_its_start_until_3_am_also_aft
     # the evening before, when it is Dec 4 in UTC only: nothing dated Dec 4 is today's yet, not even a row in the history
     assert scope("2026-12-03 19:30") == [] and scope("2026-12-03 19:30", result=True, games=False) == []
     up, sports = evening()
-    run, read, why = gameday.plan(et("2026-12-05 00:37"), "schedule", FREQ, False, None, False, up, sports)
-    assert (run, read) == (True, SWIMMING) and "0 of 1 result(s) in" in why
-    assert gameday.plan(et("2026-12-05 00:50"), "workflow_dispatch", "", True, None, False,
+    assert gameday.open_windows(et("2026-12-05 00:37"), up, sports) == ["Swimming & Diving 2026-12-04: 0 of 1 result(s) in"]
+    run, read, why = gameday.plan(et("2026-12-05 00:37"), "workflow_dispatch", "", True, None, up, sports)
+    assert (run, read, why) == (True, SWIMMING, "game-day update: reads " + SWIMMING)    # the watcher's update
+    assert gameday.plan(et("2026-12-05 00:50"), "workflow_dispatch", "", True, None,
                         *evening(result=True))[:2] == (True, SWIMMING)       # the watcher's final update
 
 
@@ -434,17 +454,22 @@ def step_index(steps, predicate):
     return next(i for i, step in enumerate(steps) if predicate(step))
 
 
-def test_the_frequent_cron_in_the_workflow_is_the_one_the_gate_recognises_and_is_jittered():
+def test_the_workflow_has_only_the_two_daily_schedules_unchanged_and_the_gate_knows_them():
     crons = re.findall(r'^\s+- cron: "([^"]+)"', WORKFLOW, re.M)
-    assert crons == ["19 10 * * *", "47 3 * * *", FREQ]                  # the two daily runs are unchanged
-    minutes = FREQ.split()[0].split(",")
-    assert minutes == ["7", "37"] and "0" not in minutes and "30" not in minutes
+    assert crons == ["19 10 * * *", "47 3 * * *"]                         # typed out: the two daily runs, unchanged
+    assert [entry["cron"] for entry in yaml.safe_load(WORKFLOW)[True]["schedule"]] == crons    # YAML reads `on` as True
+    assert gameday.DAILY_CRONS == tuple(crons)
+    assert all(c.split()[0] not in ("0", "30") for c in crons)            # jittered: not :00 or :30
+    assert REMOVED_CRON not in WORKFLOW and not hasattr(gameday, "FREQUENT_CRON")
+    for cron in crons:                                                    # each reads every sport, as before
+        assert gameday.plan(et("2026-11-14 14:00"), "schedule", cron, False, None, None, None) == (
+            True, "all", "a daily or hand-started run reads every sport")
 
 
 def test_every_cron_the_workflow_compares_the_schedule_with_is_one_of_its_own_schedules():
     """The workflow asks "which schedule started this run?" by comparing github.event.schedule with a typed-out
     cron string. A string that matches no schedule never matches, and the step or job behind it silently never
-    runs: for the watcher question below, the 30-minute run would then update beside the watcher's own updates."""
+    runs: for the hand-off to the watcher, the daily runs would then never start it on a game day."""
     crons = [entry["cron"] for entry in yaml.safe_load(WORKFLOW)[True]["schedule"]]        # YAML reads `on` as True
     compared = re.findall(r"github\.event\.schedule\s*[=!]=\s*'([^']*)'", WORKFLOW)
     assert sorted(set(compared)) == sorted(crons)             # each schedule is asked about, and nothing else is
@@ -452,17 +477,56 @@ def test_every_cron_the_workflow_compares_the_schedule_with_is_one_of_its_own_sc
         "SCHEDULE: ${{ github.event.schedule }}", "")         # no comparison this pattern cannot read
 
 
-def test_only_the_frequent_run_asks_whether_the_watcher_is_running_and_the_gate_gets_the_answer():
-    steps = workflow_jobs()["gate"]["steps"]
-    ask = named_step("Is the game-day watcher running?", "gate")
-    assert ask["if"] == "${{ github.event.schedule == '" + FREQ + "' }}"
-    assert ask["id"] == "watcher" and ask["run"] == "python3 scraper/watcher.py running"
+def test_the_gate_asks_nothing_about_the_watcher_and_holds_only_read_access_to_the_code():
+    """Only the removed 30-minute run asked whether a watcher was running (`watcher.py running`, with `actions:
+    read`). The gate needs neither now, and the watcher keeps its own way of seeing other watcher runs."""
+    gate = workflow_jobs()["gate"]
+    assert gate["permissions"] == {"contents": "read"}
+    assert "watcher.py" not in job("gate") and "WATCHER_RUNNING" not in WORKFLOW and "--watcher-running" not in WORKFLOW
+    assert [s.get("name") for s in gate["steps"]] == [
+        None, "Get the data files from the data branch", "Which files did this push change?",
+        "Is a game being played, and what does this run read?"]
+    import watcher
+    with pytest.raises(SystemExit):
+        watcher.main(["running"])                                         # the command is gone with its one caller
+
+
+def test_the_gate_step_passes_only_what_the_gate_reads_and_each_trigger_gets_its_scope(tmp_path, monkeypatch, capsys):
+    """The gate step's run line, filled in as GitHub fills it for each trigger and fed to the gate's own parser:
+    the watcher's dispatch (gameday ticked) reads the sport being played, both daily schedules and a hand-started
+    run read every sport, and a push that changed nothing the scraper uses reads nothing. A flag the gate no longer
+    accepts would fail here before the merge, since a branch run of the workflow runs main's gameday.py."""
     decide = named_step("Is a game being played, and what does this run read?", "gate")
-    assert decide["env"]["WATCHER_RUNNING"] == "${{ steps.watcher.outputs.running }}"
-    assert decide["env"]["SCHEDULE"] == "${{ github.event.schedule }}"
-    assert '--watcher-running "$WATCHER_RUNNING"' in decide["run"] and '--schedule "$SCHEDULE"' in decide["run"]
-    assert steps.index(ask) < steps.index(decide)
-    assert "if" not in decide and "continue-on-error" not in ask
+    assert decide["id"] == "gate" and "if" not in decide
+    assert decide["env"] == {"SCHEDULE": "${{ github.event.schedule }}", "EVENT": "${{ github.event_name }}",
+                             "GAMEDAY": "${{ inputs.gameday }}"}
+    words = shlex.split(decide["run"])
+    assert words[:3] == ["python3", "scraper/gameday.py", "gate"]
+    up, series = tmp_path / "upcoming.json", tmp_path / "series.json"
+    up.write_text(json.dumps({"schema_version": 1, "sports": {"football": {"schedule_url": "x", "games": [sched()]}}}))
+    series.write_text(json.dumps({"sports": {"football": {"name": "Football", "games": [game("2025-11-15", "W", 41, 20)]}}}))
+    out = tmp_path / "output.txt"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(out))
+
+    def run(schedule, event, gameday_input, changed=None):
+        temp = tmp_path / event
+        temp.mkdir(exist_ok=True)
+        if changed is not None:
+            (temp / "changed.txt").write_text("\n".join(changed) + "\n")
+        env = {"$SCHEDULE": schedule, "$EVENT": event, "$GAMEDAY": gameday_input}
+        argv = [env.get(w, w.replace("$RUNNER_TEMP", str(temp))) for w in words[3:]]
+        assert not [w for w in argv if "$" in w], argv                    # every variable is one the step sets
+        out.unlink(missing_ok=True)
+        assert gameday.main(["gate", *argv, "--now", "2026-11-14T14:00:00-05:00",
+                             "--upcoming", str(up), "--series", str(series)]) == 0
+        capsys.readouterr()
+        return out.read_text()
+    assert run("", "workflow_dispatch", "true") == "run=true\nscope=football\n"        # the watcher's update
+    assert run("19 10 * * *", "schedule", "") == "run=true\nscope=all\n"
+    assert run("47 3 * * *", "schedule", "") == "run=true\nscope=all\n"
+    assert run("", "workflow_dispatch", "false") == "run=true\nscope=all\n"             # a hand-started run
+    assert run("", "push", "", changed=["README.md"]) == "run=true\nscope=\n"
+    assert run(REMOVED_CRON, "schedule", "") == "run=false\nscope=\n"
 
 
 def test_only_the_gate_decides_and_build_deploy_and_report_follow_it():
@@ -856,8 +920,8 @@ def test_the_gate_installs_nothing_and_uses_the_runners_own_python():
     assert "SCHEDULE: ${{ github.event.schedule }}" in g                 # passed through env, never spliced into the shell
 
 
-def test_frequent_runs_cannot_pile_up_or_cancel_a_running_scheduled_run():
-    assert not re.search(r"^concurrency:", WORKFLOW, re.M)               # no workflow-level group for no-op runs to queue in
+def test_no_run_waits_at_the_workflow_level_or_cancels_a_running_one():
+    assert not re.search(r"^concurrency:", WORKFLOW, re.M)               # no workflow-level group for the gate to queue in
     assert "group: update-and-deploy" in job("build") and "group: pages" in job("deploy")
     assert "group:" not in job("gate")
     assert WORKFLOW.count("cancel-in-progress: false") == 3 and "cancel-in-progress: true" not in WORKFLOW
