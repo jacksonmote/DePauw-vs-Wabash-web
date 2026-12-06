@@ -237,6 +237,11 @@ def parse_page(html: str, *, base_url: str, opponent_match: str) -> tuple[list, 
             # two scores in the other order (Wabash's Nov 12, 2008 meet: "L 153 - 141"), so trust the letter.
             if (result == "W" and ours < theirs) or (result == "L" and ours > theirs):
                 ours, theirs, reversed_order = theirs, ours, True
+            # What no swap can explain is refused: a win or a loss at a level score (a shootout listed "W 1 - 1") or
+            # a tie at different scores. The page then fails like any page that does not add up, and this school
+            # keeps its last good games for the sport.
+            if (result in ("W", "L") and ours == theirs) or (result == "T" and ours != theirs):
+                raise ParseError(f"{date}: the result {result} does not match the score {score_text!r}")
         elif bare:
             # "L -" beside "No Score Listed (Wabash Loss)": a result with no score. It counts in the record
             # (the page's own summary includes it) but has nothing to add to point totals.
@@ -685,6 +690,16 @@ def saved_schedules(doc) -> dict:
     return clean
 
 
+def note_merge_failures(names: list, path: Optional[str] = None) -> None:
+    """Add the sports whose merge failed this run, one name per line, to the file named by MERGE_FAILED_FILE (the
+    update workflow sets it on its re-merge and scrape steps, so the run's report can name each sport; it is an
+    environment variable, not an option, so an older scrape.py run by the same workflow simply ignores it)."""
+    path = path if path is not None else os.environ.get("MERGE_FAILED_FILE")
+    if path and names:
+        with open(path, "a", encoding="utf-8") as f:
+            f.write("".join(f"{n}\n" for n in names))
+
+
 def scrape_schedules(cfg: dict, previous: dict, fixtures: Optional[Path], pacer,
                      history: Optional[dict] = None, today: Optional[dt.date] = None,
                      only: Optional[set] = None) -> dict:
@@ -858,6 +873,7 @@ def main(argv=None) -> int:
             print(f"FAIL {sport['name']:<16} merge: {exc}", file=sys.stderr)
             if key in prev_sports:
                 new_sports[key] = prev_sports[key]
+    note_merge_failures([s["name"] for s in cfg["sports"] if ("merge", s["key"]) in failures])
 
     out = build_output(new_sports, previous)
     changed = (json.dumps(out["sports"], sort_keys=True) != json.dumps(prev_sports, sort_keys=True)
