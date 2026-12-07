@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   checks:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -56,8 +56,8 @@ jobs:
 
       # Draws every mermaid block in README.md with the Mermaid CLI, so a diagram with a syntax error fails the
       # PR instead of showing an error box on GitHub. The CLI exits 0 when a file has no blocks, so the count
-      # is checked first. The sandbox is off because Ubuntu 24.04 runners block Chrome's; the only input is
-      # this repository's own README. Output goes to RUNNER_TEMP, never the repository.
+      # is checked first. The sandbox is off: Ubuntu 24.04 runners blocked Chrome's, and it has not been tried on
+      # 26.04. The only input is this repository's own README. Output goes to RUNNER_TEMP, never the repository.
       - name: Check README diagrams
         run: |
           blocks="$(grep -c '^```mermaid' README.md || true)"
@@ -80,7 +80,7 @@ jobs:
   # earliest is under 30 days ahead or the latest under 183 days; update the README's checks.yml row with them.
   fake-clock:
     name: fake-clock (${{ matrix.label }})
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -132,7 +132,7 @@ jobs:
   # the production workflow is unchanged; the browser is the Chrome already on the runner image, and nothing is
   # downloaded at run time. Read-only like the other jobs: no write token, no saved credentials.
   axe:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
