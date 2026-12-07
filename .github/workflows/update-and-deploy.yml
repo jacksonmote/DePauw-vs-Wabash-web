@@ -68,6 +68,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
+          persist-credentials: false # it never pushes; the data fetch needs no token
           sparse-checkout: |
             scraper
 
@@ -113,6 +114,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
+          persist-credentials: false # it never pushes; the data fetch needs no token
           sparse-checkout: |
             scraper
 
@@ -202,12 +204,14 @@ jobs:
           APPLY_REVIEWED: ${{ inputs.apply_reviewed_changes }}
           SCOPE: ${{ needs.gate.outputs.scope }}
           MERGE_FAILED_FILE: ${{ runner.temp }}/merge-failed.txt
+        # The arguments are a bash array, each quoted: the scope reaches the scraper as one argument whatever it holds
+        # (the gate already keeps only sport keys that sources.json names).
         run: |
-          args="--blocked-file $RUNNER_TEMP/robots-blocked.txt"
-          if [ "$SCOPE" != "all" ]; then args="$args --only $SCOPE"; fi
-          if [ "$ALLOW_SHRINK" = "true" ]; then args="$args --allow-shrink"; fi
-          if [ "$APPLY_REVIEWED" = "true" ]; then args="$args --apply-reviewed"; fi
-          python scraper/scrape.py $args
+          args=(--blocked-file "$RUNNER_TEMP/robots-blocked.txt")
+          if [ "$SCOPE" != "all" ]; then args+=(--only "$SCOPE"); fi
+          if [ "$ALLOW_SHRINK" = "true" ]; then args+=(--allow-shrink); fi
+          if [ "$APPLY_REVIEWED" = "true" ]; then args+=(--apply-reviewed); fi
+          python scraper/scrape.py "${args[@]}"
 
       - name: Save the check time
         if: ${{ steps.scrape.outcome == 'success' || steps.scrape.outcome == 'failure' }}
@@ -425,6 +429,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
+          persist-credentials: false # it never pushes; the data fetch needs no token
           sparse-checkout: |
             scraper
 

@@ -21,6 +21,11 @@ Three things use this, and all need only the stored data (data/upcoming.json and
 
 Standard library only (the gate job installs nothing), and nothing here reads the clock: "now" is passed in.
 
+The gate reads sport keys from series.json on the data branch, and a game-day scope is made of them. It keeps
+only the keys scraper/sources.json names (`known_sports`) before it plans, so no other sport key from the data
+branch reaches the run's outputs, its plan line or the scraper's arguments; a key it leaves out is named in the log with
+repr(), on one line.
+
 The window for a game (a sport's games on one date)
   starts   at the first game's scheduled start, or noon Eastern when no game on that date has a time;
   ends     when the history has as many games on that date as the schedule lists (the result is in, on
@@ -52,6 +57,7 @@ from timeutil import from_eastern, parse_clock, to_eastern
 ROOT = Path(__file__).resolve().parent.parent
 UPCOMING = ROOT / "data" / "upcoming.json"
 SERIES = ROOT / "data" / "series.json"
+SOURCES = ROOT / "scraper" / "sources.json"
 
 # The workflow's two daily schedules (UTC), at jittered minutes (not :00 or :30, when GitHub is busiest). They are
 # its only schedules: a test checks that the workflow's cron lines are exactly these, in this order.
@@ -184,6 +190,14 @@ def load_inputs(upcoming_path: Path = UPCOMING, series_path: Path = SERIES) -> t
     return upcoming, sports
 
 
+def known_sports(sports: dict, sources_path: Path = SOURCES) -> tuple[dict, list]:
+    """(the sports whose key scraper/sources.json names, the keys left out). series.json lives on the data branch,
+    so its keys are not trusted as they are: a key with a space, a comma or a line break would otherwise reach the
+    gate's outputs and the scraper's --only argument. Raises if sources.json cannot be read."""
+    names = {s["key"] for s in json.loads(Path(sources_path).read_text(encoding="utf-8"))["sports"]}
+    return {k: v for k, v in sports.items() if k in names}, [k for k in sports if k not in names]
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="command", required=True)
@@ -196,6 +210,7 @@ def main(argv=None) -> int:
     g.add_argument("--now", help="ISO time with an offset, for local checks only (default: the real time)")
     g.add_argument("--upcoming", type=Path, default=UPCOMING)
     g.add_argument("--series", type=Path, default=SERIES)
+    g.add_argument("--sources", type=Path, default=SOURCES)
     args = ap.parse_args(argv)
 
     now = dt.datetime.fromisoformat(args.now).astimezone(dt.timezone.utc) if args.now \
@@ -208,6 +223,11 @@ def main(argv=None) -> int:
     try:
         needs_data = event == "workflow_dispatch" and gameday_input
         upcoming, sports = load_inputs(args.upcoming, args.series) if needs_data else (None, None)
+        if sports is not None:
+            sports, unknown = known_sports(sports, args.sources)
+            if unknown:
+                print("gate: left out sport keys in series.json that scraper/sources.json does not name: "
+                      + ", ".join(repr(k) for k in unknown), file=sys.stderr)
         run, scope, why = plan(now, event, args.schedule, gameday_input, changed, upcoming, sports)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         print(f"gate could not read the data files: {exc!r}", file=sys.stderr)

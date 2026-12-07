@@ -116,8 +116,11 @@ jobs:
       - name: Re-merge series.json from the saved copies
         run: python scraper/scrape.py --remerge-only
 
+      # The moment goes in through env, like every other value a workflow passes to a script.
       - name: Run tests with the clock frozen
-        run: python -m pytest -q tests --fake-now="${{ matrix.now }}"
+        env:
+          FAKE_NOW: ${{ matrix.now }}
+        run: python -m pytest -q tests --fake-now="$FAKE_NOW"
 
   # Accessibility: axe-core (WCAG 2.2 A and AA rules plus best practices) on every rendered page, in light and dark
   # at 320, 375 and 1280 px, as each page loads and with every disclosure open (the home page also with its game

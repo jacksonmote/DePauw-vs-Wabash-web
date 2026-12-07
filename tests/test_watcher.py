@@ -373,7 +373,7 @@ def test_the_hand_off_starts_the_watcher_only_on_a_game_day_without_one_running(
 def test_the_watcher_imports_nothing_outside_the_standard_library():
     import ast
     names = set()
-    for name in ("watcher", "politeness", "privacy", "databranch"):
+    for name in ("watcher", "politeness", "privacy", "databranch", "health"):
         tree = ast.parse((ROOT / "scraper" / f"{name}.py").read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
@@ -381,7 +381,7 @@ def test_the_watcher_imports_nothing_outside_the_standard_library():
             elif isinstance(node, ast.ImportFrom) and node.level == 0:
                 names.add(node.module.split(".")[0])
     assert names <= set(sys.stdlib_module_names) | {"gameday", "politeness", "privacy", "timeutil", "databranch",
-                                                    "meetings"}, names
+                                                    "meetings", "health"}, names
 
 
 # ---- what each kind of update run reads (gameday.plan) ------------------------------------------------------ #
@@ -553,7 +553,7 @@ def test_the_update_workflow_has_a_game_day_input_and_reads_by_scope():
     steps = {s.get("name"): s for s in UPDATE_FLOW["jobs"]["build"]["steps"]}
     scrape = steps["Scrape"]
     assert scrape["if"] == "${{ needs.gate.outputs.scope != '' }}"            # an ordinary push reads nothing
-    assert "--only $SCOPE" in scrape["run"] and '[ "$SCOPE" != "all" ]' in scrape["run"]
+    assert 'args+=(--only "$SCOPE")' in scrape["run"] and '[ "$SCOPE" != "all" ]' in scrape["run"]
     assert "--blocked-file" in scrape["run"]
     assert UPDATE_FLOW["jobs"]["gate"]["outputs"]["scope"] == "${{ steps.gate.outputs.scope }}"
     gate = next(s for s in UPDATE_FLOW["jobs"]["gate"]["steps"] if s.get("id") == "gate")
