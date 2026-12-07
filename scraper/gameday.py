@@ -22,8 +22,8 @@ Three things use this, and all need only the stored data (data/upcoming.json and
 Standard library only (the gate job installs nothing), and nothing here reads the clock: "now" is passed in.
 
 The gate reads sport keys from series.json on the data branch, and a game-day scope is made of them. It keeps
-only the keys scraper/sources.json names (`known_sports`) before it plans, so no other text from the data branch
-reaches the run's outputs, its log or the scraper's arguments; a key it leaves out is named in the log with
+only the keys scraper/sources.json names (`known_sports`) before it plans, so no other sport key from the data
+branch reaches the run's outputs, its plan line or the scraper's arguments; a key it leaves out is named in the log with
 repr(), on one line.
 
 The window for a game (a sport's games on one date)
