@@ -4668,28 +4668,6 @@
           "season": "1920",
           "location": "neutral",
           "site": null,
-          "result": "W",
-          "depauw": 6,
-          "wabash": 5,
-          "note": null,
-          "boxscore": null
-        },
-        {
-          "date": "1920-01-01",
-          "season": "1920",
-          "location": "neutral",
-          "site": null,
-          "result": "L",
-          "depauw": 2,
-          "wabash": 5,
-          "note": null,
-          "boxscore": null
-        },
-        {
-          "date": "1920-01-01",
-          "season": "1920",
-          "location": "neutral",
-          "site": null,
           "result": "L",
           "depauw": 4,
           "wabash": 7,
@@ -4737,6 +4715,28 @@
           "result": "T",
           "depauw": 7,
           "wabash": 7,
+          "note": null,
+          "boxscore": null
+        },
+        {
+          "date": "1920-01-01",
+          "season": "1920",
+          "location": "neutral",
+          "site": null,
+          "result": "W",
+          "depauw": 6,
+          "wabash": 5,
+          "note": null,
+          "boxscore": null
+        },
+        {
+          "date": "1920-01-01",
+          "season": "1920",
+          "location": "neutral",
+          "site": null,
+          "result": "L",
+          "depauw": 2,
+          "wabash": 5,
           "note": null,
           "boxscore": null
         },
