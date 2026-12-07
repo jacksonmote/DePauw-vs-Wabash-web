@@ -83,8 +83,8 @@ def test_a_failing_test_fails_the_pull_request_jobs():
     `continue-on-error` and no `if` on the step or on its job, and the same for the fake-clock runs."""
     jobs = yaml.safe_load((WORKFLOWS / "checks.yml").read_text(encoding="utf-8"))["jobs"]
     expected = {"checks": {"name": "Run tests", "run": "python -m pytest -q tests"},
-                "fake-clock": {"name": "Run tests with the clock frozen",
-                               "run": 'python -m pytest -q tests --fake-now="${{ matrix.now }}"'}}
+                "fake-clock": {"name": "Run tests with the clock frozen", "env": {"FAKE_NOW": "${{ matrix.now }}"},
+                               "run": 'python -m pytest -q tests --fake-now="$FAKE_NOW"'}}
     for name, step in expected.items():
         job = jobs[name]
         assert "continue-on-error" not in job and "if" not in job, name

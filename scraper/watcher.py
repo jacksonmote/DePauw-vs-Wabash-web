@@ -60,6 +60,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import gameday
+from health import no_redirect_opener  # never follows a redirect, so the token stays at GitHub's API
 from politeness import USER_AGENT
 from timeutil import from_eastern, to_eastern
 
@@ -287,12 +288,14 @@ def run(clock, sleep, refresh, dispatch_update, dispatch_relay, log=print, hande
 # ---- GitHub (standard library only; the token comes from the workflow) ---------------------------------- #
 
 def api(method: str, path: str, token: str, body: dict | None = None, opener=None):
+    """One call to GitHub's REST API. A redirect is not followed (urllib would send the token on to the new
+    address): it raises, and the caller treats it like any failed call (health.no_redirect_opener)."""
     req = urllib.request.Request(
         f"https://api.github.com{path}", method=method,
         data=json.dumps(body).encode() if body is not None else None,
         headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json",
                  "X-GitHub-Api-Version": "2022-11-28", "User-Agent": USER_AGENT})
-    with (opener or urllib.request.urlopen)(req, timeout=30) as resp:
+    with (opener or no_redirect_opener().open)(req, timeout=30) as resp:
         raw = resp.read()
     return json.loads(raw) if raw else None
 
