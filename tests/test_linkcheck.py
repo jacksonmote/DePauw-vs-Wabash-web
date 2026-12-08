@@ -551,9 +551,10 @@ def test_robots_txt_is_read_once_per_host_before_any_page_there_with_the_schools
     assert set(linkcheck.SOURCE_HOSTS) == {"depauwtigers.com", "www.depauwtigers.com", "sports.wabash.edu"}
 
 
-def test_a_page_robots_txt_disallows_is_never_requested_and_is_couldnt_check():
-    """The maintainer's rule of 2026-12-04, on every host: "couldn't check (robots.txt)", never requested (until
-    then a disallowed school page was skipped and counted, and no other host's robots.txt was read)."""
+def test_a_page_robots_txt_disallows_is_never_requested_and_is_not_checked():
+    """The maintainer's rules of 2026-12-04 and 2026-12-08, on every host: never requested, and reported as "not
+    checked (robots.txt disallows)", a status of its own beside couldn't check (until 2026-12-04 a disallowed school
+    page was skipped and counted, and no other host's robots.txt was read)."""
     urls = [f"{D}/admin/page.aspx", f"{D}/sports/2022/6/28/monon-bell-history.aspx", f"{W}/services/feed.ashx",
             "https://other.example/admin/page.aspx", "https://other.example/page.aspx"]
     others = FakeRobots(None, {"other.example": "User-agent: *\nDisallow: /admin/\n"})
@@ -561,17 +562,18 @@ def test_a_page_robots_txt_disallows_is_never_requested_and_is_couldnt_check():
     by = {r["url"]: r for r in results}
     kept = [f"{D}/admin/page.aspx", f"{W}/services/feed.ashx", "https://other.example/admin/page.aspx"]
     for url in kept:
-        assert (by[url]["status"], by[url]["robots"]) == ("blocked", "disallowed"), url
+        assert (by[url]["status"], by[url]["robots"]) == ("robots", "disallowed"), url
         host = urlparse(url).hostname
         assert by[url]["detail"] == f"robots.txt on {host} disallows it, so it was not requested"
         assert "not_requested" not in by[url]                                         # not an incomplete run
     assert [by[u]["status"] for u in urls if u not in kept] == ["ok", "ok"]
     assert not [url for _, url, _ in web.calls if url in kept]
     report = linkcheck.build_report(results, {g: set() for g in linkcheck.SKIP_GROUPS}, WHEN)
-    assert report["totals"]["checked"] == 5 and report["totals"]["blocked"] == 3
+    assert report["totals"]["checked"] == 5 and report["totals"]["robots"] == 3 and report["totals"]["blocked"] == 0
     assert report["robots"] == {"disallowed": 3, "unreadable": 0} and "robots" not in report["skipped"]
-    line = "Not requested because of robots.txt, counted under couldn’t check: 3 links robots.txt disallows."
+    line = "3 links not checked because robots.txt disallows them."
     assert linkcheck.robots_line(report) == line and linkcheck.render_markdown(report).count(line) == 1
+    assert "0 couldn’t check, 3 not checked (robots.txt disallows), 2 OK." in linkcheck.totals_line(report)
     assert linkcheck.not_requested_line(report) == "" and not linkcheck.needs_issue(report)
     assert "robots" not in linkcheck.SKIP_GROUPS
 
@@ -608,11 +610,11 @@ def test_a_redirect_on_a_school_site_keeps_the_crawl_delay_at_every_hop():
     assert len(gaps) == 2 and all(g >= 30 - 1e-9 for g in gaps), gaps        # robots.txt, the link, its redirect
 
 
-def test_a_redirect_onto_a_disallowed_school_page_is_not_followed_and_is_couldnt_check():
+def test_a_redirect_onto_a_disallowed_school_page_is_not_followed_and_is_not_checked():
     old, target = "https://www.wabash.edu/athletics/old-page", f"{W}/admin/moved.aspx"
     script = {("HEAD", old): [(301, target)], ("GET", old): [(301, target)]}
     results, web, _, _ = run_with_robots([old], script)
-    assert (results[0]["status"], results[0]["detail"]) == ("blocked", linkcheck.ROBOTS_DETAIL)
+    assert (results[0]["status"], results[0]["detail"]) == ("robots", linkcheck.ROBOTS_DETAIL)
     assert results[0]["final_url"] == target and results[0]["robots"] == "disallowed"
     assert target not in [url for _, url, _ in web.calls]
 
@@ -860,14 +862,39 @@ def sample_report(**counts):
     return linkcheck.build_report(results, skipped, WHEN)
 
 
+def test_pages_robots_txt_disallows_have_their_own_line_in_the_report_the_summary_and_the_issue():
+    """The maintainer's rule of 2026-12-08: "not checked (robots.txt disallows)" is reported on its own, separate
+    from couldn't check, and like couldn't check it never opens or keeps open the issue."""
+    report = sample_report(robots=2)
+    assert report["totals"]["robots"] == 2 and report["totals"]["blocked"] == 1
+    assert [l["status"] for l in report["links"]][-4:] == ["robots", "robots", "ok", "ok"]
+    totals = ("Checked 8 links: 1 broken, 1 moved, 1 other, 1 couldn’t check, 2 not checked (robots.txt disallows), "
+              "2 OK.")
+    for md in (linkcheck.render_markdown(report), linkcheck.render_markdown(report, include_ok=False)):
+        heads = re.findall(r"^## (.+)$", md, re.M)
+        assert heads[3:5] == ["Couldn’t check (1)", "Not checked (robots.txt disallows) (2)"]
+        assert totals in md and md.count("https://robots.example/") == 2
+    body = linkcheck.render_issue_body(report)
+    assert totals in body and "https://robots.example/" not in body
+    assert ("2 links were not checked because robots.txt disallows them; they are listed in the run summary, not "
+            "here.") in body
+    one = sample_report(broken=0, moved=0, other=0, blocked=0, robots=1)
+    assert not linkcheck.needs_issue(one)
+    assert ("1 link was not checked because robots.txt disallows it; they are listed"
+            in linkcheck.render_issue_body(one))
+    assert "not checked because robots.txt" not in linkcheck.render_issue_body(sample_report())
+
+
 def test_the_report_groups_broken_first_and_counts_everything():
     report = sample_report()
-    assert report["totals"] == {"checked": 6, "broken": 1, "moved": 1, "other": 1, "blocked": 1, "ok": 2}
+    assert report["totals"] == {"checked": 6, "broken": 1, "moved": 1, "other": 1, "blocked": 1, "robots": 0,
+                                "ok": 2}
     assert report["skipped"] == {"box-scores": 2, "scraped-pages": 1, "repository": 0, "own-site": 1, "mailto": 1}
     assert [l["status"] for l in report["links"]] == ["broken", "moved", "other", "blocked", "ok", "ok"]
     md = linkcheck.render_markdown(report)
     assert md.startswith("# Link check, Nov 2, 2026\n")
-    assert "Checked 6 links: 1 broken, 1 moved, 1 other, 1 couldn’t check, 2 OK." in md
+    assert ("Checked 6 links: 1 broken, 1 moved, 1 other, 1 couldn’t check, 0 not checked (robots.txt disallows), "
+            "2 OK.") in md
     assert "2 box scores on the schools’ athletics sites" in md and "Skipped on purpose (5 distinct URLs)" in md
     assert "; 1 email address (mailto:)." in md and "0 links to this repository" in md
 
@@ -1066,7 +1093,9 @@ def test_the_check_command_writes_the_report_and_exits_zero_even_with_broken_lin
     assert report["totals"]["checked"] == 7 and report["robots"] == {"disallowed": 2, "unreadable": 0}
     assert {l["url"] for l in report["links"] if l.get("robots")} == {
         "https://sports.wabash.edu/news/2021/3/21/a-story.aspx", "https://nces.example.gov/?id=150400"}
-    assert "2 links robots.txt disallows" in (out / "summary.md").read_text(encoding="utf-8")
+    summary = (out / "summary.md").read_text(encoding="utf-8")
+    assert report["totals"]["robots"] == 2 and "2 links not checked because robots.txt disallows them." in summary
+    assert "## Not checked (robots.txt disallows) (2)" in summary
     assert report["totals"]["broken"] == 1 and report["links"][0]["url"] == "https://en.wikipedia.org/wiki/Monon_Bell"
     assert report["checked_at"] == "2026-11-02T19:41:00+00:00"
     assert (out / "link-report.md").read_text(encoding="utf-8").startswith("# Link check, Nov 2, 2026")
@@ -1271,8 +1300,9 @@ def test_a_robots_txt_that_cannot_be_read_on_another_host_lets_no_page_there_be_
                                          "was requested")
         report = linkcheck.build_report(results, {}, WHEN)
         assert report["robots"] == {"disallowed": 0, "unreadable": 2} and linkcheck.not_requested_line(report) == ""
-        assert linkcheck.robots_line(report) == ("Not requested because of robots.txt, counted under couldn’t check: "
-                                                 "2 links on a host whose robots.txt could not be read.")
+        assert report["totals"]["robots"] == 0 and report["totals"]["blocked"] == 2
+        assert linkcheck.robots_line(report) == ("2 links not requested because robots.txt on their host could not "
+                                                 "be read, counted under couldn’t check.")
 
 
 def test_the_schools_keep_going_ahead_when_their_robots_txt_cannot_be_read():
@@ -1302,7 +1332,7 @@ def test_both_nces_enrollment_links_are_disallowed_by_nces_robots_txt_and_never_
     assert len(nces) == 2 and all("/collegenavigator/" in u for u in nces)
     others = FakeRobots(None, {"nces.ed.gov": NCES_ROBOTS})
     results, web, robots, _ = run_with_robots(nces, others=others)
-    assert [(r["status"], r["robots"]) for r in results] == [("blocked", "disallowed")] * 2
+    assert [(r["status"], r["robots"]) for r in results] == [("robots", "disallowed")] * 2
     assert not web.calls and [u for u, _ in robots.calls] == ["https://nces.ed.gov/robots.txt"]
 
 
@@ -1377,7 +1407,15 @@ JSON = {"Content-Type": "application/json; charset=utf-8"}
     (200, "blocked", "200 from the Library’s data address, but not JSON (perhaps a CAPTCHA page), so it was not "
                      "checked"),
     (404, "broken", "404 (from the Library’s data address)"),
-    (400, "broken", "400 (from the Library’s data address)"),
+    (410, "broken", "410 (from the Library’s data address)"),
+    # The maintainer's rule of 2026-12-08: only a 404 or 410 is broken there, until a removed page shows otherwise.
+    (400, "blocked", "400 from the Library’s data address (only a 404 or 410 there counts as broken), so it was not "
+                     "checked"),
+    (405, "blocked", "405 from the Library’s data address (only a 404 or 410 there counts as broken), so it was not "
+                     "checked"),
+    (451, "blocked", "451 from the Library’s data address (only a 404 or 410 there counts as broken), so it was not "
+                     "checked"),
+    (401, "blocked", "401 (the site blocks automated checks) (from the Library’s data address)"),
     (403, "blocked", "403 (the site blocks automated checks) (from the Library’s data address)"),
     (429, "blocked", "429 (the site blocks automated checks) (from the Library’s data address)"),
     (503, "blocked", "503 (a server error, not counted as broken) (from the Library’s data address)"),
@@ -1400,6 +1438,27 @@ def test_a_loc_gov_data_address_that_moves_is_other_never_moved_and_a_temporary_
     assert result["detail"] == "301 to a new address from the Library’s data address: open the page by hand"
     result, _ = check({("GET", API): [(302, new)], ("GET", new): [(200, JSON)]}, url=PAGE)
     assert result["status"] == "ok"
+
+
+def test_a_loc_gov_data_address_that_redirects_to_the_front_page_is_other_not_probably_broken():
+    """Only a 404 or 410 makes a loc.gov page broken (2026-12-08), so a permanent redirect to a general page is
+    other there, to open by hand, where on any other host it is probably broken."""
+    home = "https://www.loc.gov/"
+    result, _ = check({("GET", API): [(301, home)], ("GET", home): [200]}, url=PAGE)
+    assert (result["status"], result["url"]) == ("other", PAGE)
+    assert result["detail"] == f"{linkcheck.GENERAL_DETAIL} from the Library’s data address: open the page by hand"
+    other = "https://example.org/resource/sn1/1928/ed-1/?sp=12"
+    result, _ = check({("HEAD", other): [(301, "https://example.org/")], ("HEAD", "https://example.org/"): [200]},
+                      url=other)
+    assert (result["status"], result["detail"]) == ("broken", linkcheck.GENERAL_DETAIL)
+
+
+def test_a_youtube_oembed_address_robots_txt_disallowed_is_not_checked_never_other():
+    watch = "https://www.youtube.com/watch?v=abcdefghijk"
+    others = FakeRobots(None, {"www.youtube.com": "User-agent: *\nDisallow: /oembed\n"})
+    results, web, _, _ = run_with_robots([watch], others=others)
+    assert (results[0]["status"], results[0]["robots"], results[0]["url"]) == ("robots", "disallowed", watch)
+    assert not web.calls
 
 
 def test_loc_gov_requests_keep_its_five_second_crawl_delay():

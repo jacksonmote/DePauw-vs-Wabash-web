@@ -31,10 +31,11 @@ read with politeness.Pacer once per run, before any page on that host (one extra
     redirects). Two failures are not "cannot be read": a host name that does not exist and a TLS (certificate)
     failure. No server answers either way, and a visitor hits the same dead end, so the link is requested as usual
     and its own failure says broken, as the statuses below say.
-A page robots.txt disallows, or any page on a host whose robots.txt could not be read, is never requested: it is
-couldn't check, with the reason, and so is a link that redirects to one. Gaps are counted from the end of the
-last request to the host, robots.txt included. HEAD first; a GET only if HEAD did not answer 2xx (405/501, an
-error status or no answer: many servers mishandle HEAD); one retry of that GET after RETRY_WAIT seconds for a
+A page robots.txt disallows is never requested: it is not checked (robots.txt disallows), a status of its own,
+and so is a link that redirects to one. Any page on a host whose robots.txt could not be read is never requested
+either: it is couldn't check, with the reason, and so is a link that redirects to one. Gaps are counted from the
+end of the last request to the host, robots.txt included. HEAD first; a GET only if HEAD did not answer 2xx
+(405/501, an error status or no answer: many servers mishandle HEAD); one retry of that GET after RETRY_WAIT seconds for a
 timeout, a connection error, a temporary DNS failure or a 5xx. Redirects are followed by hand, at most
 MAX_REDIRECTS, each hop paced like any request and checked against robots.txt. A GET never reads the body, so no
 link costs more than one page.
@@ -49,9 +50,11 @@ A newspaper page on www.loc.gov (a /resource/ or /item/ address, loc_json) is ch
 data address for the same page instead (the address with fo=json added to its query), because the page itself
 answers 403 to an automated request: one GET, no HEAD and no retry, at the host's Crawl-delay (5 seconds), which
 also keeps the check under the Library's published limit for that interface (20 requests a minute). Its answer
-is classified like any page's, with three differences (check_loc): a 200 that is not JSON is couldn't check (the
-Library warns that it may answer with a CAPTCHA page), a permanent redirect is other, never moved (the report
-must not offer the data address as the link's new one), and the result is listed under the page's address.
+is classified like any page's, with four differences (check_loc): only a 404 or a 410 is broken there, and any
+other 4xx is couldn't check (the maintainer's rule, 2026-12-08, until a page the Library has really removed shows
+what that address answers); a 200 that is not JSON is couldn't check (the Library warns that it may answer with a
+CAPTCHA page); a permanent redirect is other, never moved or probably broken (the report must not offer the data
+address as the link's new one); and the result is listed under the page's address.
 
 Two limits keep one bad day from costing the run its report (a request that gets no answer takes TIMEOUT seconds,
 and the report is written only after the last link). When SILENT_LINKS links in a row to one host end with no
@@ -70,10 +73,13 @@ means only the check was blocked or the server was busy):
   * moved: a 301 or 308 on the way to any other working page at a different URL; the report gives the new one, so
     the link can be updated once the new page is checked to say the same thing;
   * couldn't check: 401, 403, 407, 429 or another bot-protection answer; any 5xx; a timeout, a failed connection or
-    a temporary DNS failure (on both tries); a page robots.txt does not let the check request; a redirect to a page
-    whose query sends the visitor back to the address asked for (?next=, ?return_to= and the like: a bot check or
+    a temporary DNS failure (on both tries); a page on a host whose robots.txt could not be read; a redirect to a
+    page whose query sends the visitor back to the address asked for (?next=, ?return_to= and the like: a bot check or
     sign-in page, see bot_check_redirect); and a link that was not requested (the two limits above). These are
     reported but never counted as broken and never open the issue;
+  * not checked (robots.txt disallows): a page robots.txt disallows for our user agent, and a link that redirects
+    to one; never requested, reported on a line of its own (the maintainer's rule, 2026-12-08), never counted as
+    broken or couldn't check, and never opens the issue;
   * other: anything unexpected, with the status; and OK.
 
 Links within the site are checked separately, from the built files alone (internal_problems): every link between
@@ -163,6 +169,9 @@ LOC_HOSTS = {"www.loc.gov", "loc.gov"}
 LOC_PATHS = ("/resource/", "/item/")
 LOC_GAP = 5.0   # seconds between requests to LOC_HOSTS whatever robots.txt says or fails to say (60 / 5.5 < 20)
 LOC_WORDS = "from the Library’s data address"
+# The only answers that make a loc.gov page broken (the maintainer's rule, 2026-12-08): any other 4xx there is
+# couldn't check until a page the Library has really removed shows what its data address answers.
+LOC_BROKEN_CODES = {404, 410}
 # Hosts that put the cited pages behind a bot check an automated client cannot pass, each checked by hand. There a
 # timeout or a failed connection means "couldn't check", not broken (a DNS or TLS failure is still broken). Add or
 # remove a host only through a pull request, with what was seen and when.
@@ -182,12 +191,13 @@ SKIP_GROUPS = {
     "mailto": ("email address (mailto:)", "email addresses (mailto:)"),
 }
 # Why robots.txt kept a link from being requested (Pacer.robots_reason), with the words the report uses for each.
-# These are couldn't check like any other, and a complete run can have them (unlike NOT_REQUESTED).
+# A "disallowed" link has a status of its own ("robots"); an "unreadable" one is couldn't check. A complete run can
+# have both (unlike NOT_REQUESTED).
 ROBOTS_REASONS = {"disallowed": "robots.txt disallows", "unreadable": "on a host whose robots.txt could not be read"}
 # Status keys, in report order, with their headings.
 STATUSES = {"broken": "Broken", "moved": "Moved permanently", "other": "Other",
-            "blocked": "Couldn’t check", "ok": "OK"}
-ISSUE_STATUSES = ("broken", "moved", "other")   # any of these keeps the issue open; "blocked" alone never does
+            "blocked": "Couldn’t check", "robots": "Not checked (robots.txt disallows)", "ok": "OK"}
+ISSUE_STATUSES = ("broken", "moved", "other")   # any of these keeps the issue open; "blocked" or "robots" never do
 
 LABEL = "broken-links"
 LABEL_COLOR, LABEL_DESC = "b60205", "The monthly link check found a broken, moved or unexpected link"
@@ -584,8 +594,7 @@ def classify(url: str, result: dict, retried: bool) -> dict:
     if error in TRANSIENT_ERRORS:                                     # no answer, or not a certain one
         return {**out, "status": "blocked", "detail": ERROR_WORDS[error] + again}
     if error == "robots":
-        return {**out, "status": "blocked", "robots": result["robots"],
-                "detail": ROBOTS_DETAIL if result["robots"] == "disallowed" else ROBOTS_UNREAD_DETAIL}
+        return robots_result(out, result["robots"])
     if error:
         return {**out, "status": "other", "detail": result["detail"]}
     if 200 <= code < 300:
@@ -606,6 +615,14 @@ def classify(url: str, result: dict, retried: bool) -> dict:
     if code >= 500:
         return {**out, "status": "blocked", "detail": f"{code}{again} (a server error, not counted as broken)"}
     return {**out, "status": "other", "detail": f"{code}"}
+
+
+def robots_result(out: dict, why: str, detail: str | None = None) -> dict:
+    """A link robots.txt kept from being requested (its own address, or a page it redirects to): "robots" (not
+    checked) when robots.txt disallows the page, couldn't check when the host's robots.txt could not be read."""
+    disallowed = why == "disallowed"
+    return {**out, "status": "robots" if disallowed else "blocked", "robots": why,
+            "detail": detail or (ROBOTS_DETAIL if disallowed else ROBOTS_UNREAD_DETAIL)}
 
 
 def youtube_oembed(url: str) -> str | None:
@@ -634,6 +651,8 @@ def check_youtube(url: str, oembed: str, transport, pacer: Pacer) -> dict:
         return {**out, "status": "blocked", "detail": result["detail"], "not_requested": error}
     if error in TRANSIENT_ERRORS:
         return {**out, "status": "blocked", "detail": f"{ERROR_WORDS[error]} at YouTube’s oEmbed address"}
+    if error == "robots":
+        return robots_result(out, result["robots"], f"{result['detail']} ({OEMBED_WORDS})")
     if error:
         return {**out, "status": "other", "detail": f"{result['detail']} ({OEMBED_WORDS})"}
     if 200 <= code < 300:
@@ -664,19 +683,24 @@ def loc_json(url: str) -> str | None:
 
 def check_loc(url: str, api: str, transport, pacer: Pacer) -> dict:
     """A page on loc.gov, checked with one GET of its data address (no HEAD, no retry; the body is never read),
-    classified like any page (classify), except: a 2xx that is not JSON is couldn't check (the Library may answer
-    with a CAPTCHA page), a permanent redirect is other, never moved (the data address is not the link's new one),
-    and the result is the page's."""
+    classified like any page (classify), except: only a 404 or 410 is broken, and any other 4xx is couldn't check
+    (LOC_BROKEN_CODES); a 2xx that is not JSON is couldn't check (the Library may answer with a CAPTCHA page); a
+    permanent redirect is other, never moved or probably broken (the data address is not the link's new one); and
+    the result is the page's."""
     result = follow("GET", api, transport, pacer)
     _note(result, pacer)
     out = {**classify(api, result, retried=False), "url": url}
     if out.get("not_requested") or out.get("robots"):
         return out
+    code = out["code"]
+    if out["status"] == "broken" and code is not None and 400 <= code < 500 and code not in LOC_BROKEN_CODES:
+        return {**out, "status": "blocked",
+                "detail": f"{code} {LOC_WORDS} (only a 404 or 410 there counts as broken), so it was not checked"}
     kind = (result.get("headers") or {}).get("content-type", "")
     if out["status"] == "ok" and "json" not in kind.lower():
         return {**out, "status": "blocked",
                 "detail": f"{out['code']} {LOC_WORDS}, but not JSON (perhaps a CAPTCHA page), so it was not checked"}
-    if out["status"] == "moved":
+    if out["status"] == "moved" or out["detail"] == GENERAL_DETAIL:
         return {**out, "status": "other", "detail": f"{out['detail']} {LOC_WORDS}: open the page by hand"}
     if out["status"] == "ok":
         return {**out, "detail": f"{out['detail']} {LOC_WORDS}: the page is there"}
@@ -722,7 +746,8 @@ def polite_order(urls: list) -> list:
 
 def run_checks(links: dict, transport, pacer: Pacer | None = None, sleep=None, log=print) -> list:
     """Check every link, one request at a time. A link robots.txt does not let the check request (see Pacer) is
-    not requested: it is couldn't check, with the reason ("robots"). A link the pacer has stopped (its host went
+    not requested: it is not checked ("robots") when robots.txt disallows it, and couldn't check when its host's
+    robots.txt could not be read, with the reason either way. A link the pacer has stopped (its host went
     silent, or the run's time is up; Pacer.stopped) is not requested either, and neither is its host's robots.txt:
     it is couldn't check, with the reason ("not_requested")."""
     pacer = pacer or Pacer(sleep=sleep)
@@ -733,8 +758,8 @@ def run_checks(links: dict, transport, pacer: Pacer | None = None, sleep=None, l
             result = {"url": url, "code": None, "final_url": None, "status": "blocked", "detail": stopped[1],
                       "not_requested": stopped[0]}
         elif not pacer.allowed(url):
-            result = {"url": url, "code": None, "final_url": None, "status": "blocked",
-                      "detail": pacer.robots_detail(url), "robots": pacer.robots_reason(url)}
+            result = robots_result({"url": url, "code": None, "final_url": None}, pacer.robots_reason(url),
+                                   pacer.robots_detail(url))
         else:
             result = check_link(url, transport, pacer, sleep)
         result["used_on"] = links[url]
@@ -851,7 +876,8 @@ def build_report(results: list, skipped: dict, checked_at: dt.datetime) -> dict:
         "totals": {"checked": len(results), **{s: sum(r["status"] == s for r in results) for s in STATUSES}},
         # Links left unrequested, by reason; they are part of "blocked" above. All zero on a complete run.
         "not_requested": {why: sum(r.get("not_requested") == why for r in results) for why in NOT_REQUESTED},
-        # Links robots.txt kept the check from requesting, by reason; part of "blocked" too, and expected.
+        # Links robots.txt kept the check from requesting, by reason, and expected: "disallowed" is the total
+        # "robots" above, "unreadable" part of "blocked".
         "robots": {why: sum(r.get("robots") == why for r in results) for why in ROBOTS_REASONS},
         "skipped": {group: len(urls) for group, urls in skipped.items()},
         "links": links,
@@ -871,7 +897,7 @@ def plural(n: int, one: str, many: str | None = None) -> str:
 def totals_line(report: dict) -> str:
     t = report["totals"]
     return (f"Checked {plural(t['checked'], 'link')}: {t['broken']} broken, {t['moved']} moved, {t['other']} other, "
-            f"{t['blocked']} couldn’t check, {t['ok']} OK.")
+            f"{t['blocked']} couldn’t check, {t.get('robots', 0)} not checked (robots.txt disallows), {t['ok']} OK.")
 
 
 def not_requested_line(report: dict) -> str:
@@ -887,12 +913,17 @@ def not_requested_line(report: dict) -> str:
 
 
 def robots_line(report: dict) -> str:
-    """One sentence when robots.txt kept links from being requested, else "" (also for an older report)."""
-    kept = {why: n for why, n in (report.get("robots") or {}).items() if n and why in ROBOTS_REASONS}
-    if not kept:
+    """One sentence when robots.txt kept links from being requested, else "": the disallowed ones, which are a
+    status of their own, and those on a host whose robots.txt could not be read, which are couldn't check."""
+    t, unread = report["totals"], (report.get("robots") or {}).get("unreadable", 0)
+    parts = ([f"{plural(t['robots'], 'link')} not checked because robots.txt disallows "
+              f"{'it' if t['robots'] == 1 else 'them'}"] if t.get("robots") else []) \
+        + ([f"{plural(unread, 'link')} not requested because robots.txt on {'its' if unread == 1 else 'their'} "
+            f"host could not be read, counted under couldn’t check"] if unread else [])
+    if not parts:
         return ""
-    return (f"Not requested because of robots.txt, counted under couldn’t check: "
-            + ", ".join(f"{plural(n, 'link')} {ROBOTS_REASONS[why]}" for why, n in kept.items()) + ".")
+    line = "; ".join(parts) + "."
+    return line[0].upper() + line[1:]
 
 
 def skipped_line(report: dict) -> str:
@@ -957,6 +988,10 @@ def render_issue_body(report: dict, run_url: str = "") -> str:
     if report["totals"]["blocked"]:
         intro += ["", f"{plural(report['totals']['blocked'], 'link')} couldn’t be checked (most often because the "
                       "site blocks automated checks); they are listed in the run summary, not here."]
+    if report["totals"].get("robots"):
+        n = report["totals"]["robots"]
+        intro += ["", f"{plural(n, 'link')} {'was' if n == 1 else 'were'} not checked because robots.txt "
+                      f"disallows {'it' if n == 1 else 'them'}; they are listed in the run summary, not here."]
     if not_requested_line(report):
         intro += ["", not_requested_line(report)]
     tail = ["", skipped_line(report)] + (["", f"Latest run: {run_url}"] if run_url else [])
