@@ -48,10 +48,11 @@ jobs:
       - name: Render the site
         run: python scraper/render.py
 
-      # The one live step: one request at a time, at least 2 seconds between requests to a host; on the schools'
-      # athletics sites, robots.txt first and its crawl delay (30 seconds) instead. It stops asking a host that
-      # gives no answer and stops requesting at its own time limit; the links it leaves are "couldn't check", and
-      # the run gets a warning. Exits 0 whether or not links are broken; it fails only if the checker itself fails.
+      # The one live step: one request at a time, robots.txt first on every host, and at least 2 seconds between
+      # requests to a host, or its crawl delay if longer (30 seconds on the schools' athletics sites, 5 on loc.gov).
+      # It never requests a page robots.txt disallows. It stops asking a host that gives no answer and stops
+      # requesting at its own time limit; the links it leaves are "couldn't check", and the run gets a warning.
+      # Exits 0 whether or not links are broken; it fails only if the checker itself fails.
       - name: Check the outbound links
         run: python scraper/linkcheck.py check --site site --out "$RUNNER_TEMP/link-check"
 

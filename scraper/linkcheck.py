@@ -15,19 +15,29 @@ that uses it. Left out on purpose, and counted in the report (distinct URLs per 
     advisories, source files);
   * every box score on the schools' athletics sites: there are hundreds, they come from the schools' own pages,
     and checking them would send far more traffic to those sites than the scraper's normal page fetches;
-  * the opponent-history and schedule pages the scraper already fetches (from sources.json);
-  * any other page on the schools' athletics sites that the site's robots.txt disallows for our user agent.
+  * the opponent-history and schedule pages the scraper already fetches (from sources.json).
 
-How a link is checked, politely: one request at a time, at least HOST_GAP seconds between requests to the same
-host (counted from the end of the last one), a TIMEOUT-second timeout, the scraper's own User-Agent (naming the
-site, the repository and the privacy contact; politeness.USER_AGENT). On the schools' athletics sites
-(SOURCE_HOSTS) the scraper's rules apply instead of HOST_GAP (politeness.py): each host's robots.txt is read once
-per run, before any page on it; requests to that host are at least its Crawl-delay apart (30 seconds on both
-sites; 30 when robots.txt sets none or cannot be read; never under 3); and a page it disallows is never
-requested (it is counted as skipped; a link that redirects to one is couldn't check). HEAD first; a GET only if HEAD did not answer 2xx (405/501, an error status or no answer: many servers
-mishandle HEAD); one retry of that GET after RETRY_WAIT seconds for a timeout, a connection error or a 5xx.
-Redirects are followed by hand, at most MAX_REDIRECTS, each hop paced like any request. A GET never reads the
-body, so no link costs more than one page.
+How a link is checked, politely: one request at a time, a TIMEOUT-second timeout, the scraper's own User-Agent
+(naming the site, the repository and the privacy contact; politeness.USER_AGENT), and robots.txt on every host,
+read with politeness.Pacer once per run, before any page on that host (one extra request per host):
+  * on the schools' athletics sites (SOURCE_HOSTS), the scraper's own rules: requests at least the host's
+    Crawl-delay apart (30 seconds on both sites; 30 when robots.txt sets none or cannot be read; never under 3),
+    and a robots.txt that cannot be read lets the check go ahead (the scraper reads those hosts every day);
+  * on every other host, at least HOST_GAP seconds between requests, or the host's Crawl-delay if that is longer
+    (www.loc.gov asks for 5, and LOC_GAP keeps 5 there even when its robots.txt cannot be read), and the rule of
+    RFC 9309 for a host we know nothing about: a robots.txt that answers a 4xx allows everything (a 429 excepted:
+    the host asked us to slow down), and one that cannot be read (a 429, a 5xx, a timeout, a failed connection)
+    lets no page on that host be requested (others_robots_reader reads those, following up to MAX_REDIRECTS
+    redirects). Two failures are not "cannot be read": a host name that does not exist and a TLS (certificate)
+    failure. No server answers either way, and a visitor hits the same dead end, so the link is requested as usual
+    and its own failure says broken, as the statuses below say.
+A page robots.txt disallows, or any page on a host whose robots.txt could not be read, is never requested: it is
+couldn't check, with the reason, and so is a link that redirects to one. Gaps are counted from the end of the
+last request to the host, robots.txt included. HEAD first; a GET only if HEAD did not answer 2xx (405/501, an
+error status or no answer: many servers mishandle HEAD); one retry of that GET after RETRY_WAIT seconds for a
+timeout, a connection error, a temporary DNS failure or a 5xx. Redirects are followed by hand, at most
+MAX_REDIRECTS, each hop paced like any request and checked against robots.txt. A GET never reads the body, so no
+link costs more than one page.
 
 A YouTube video (a watch link, youtube_oembed) is checked differently, because its watch page answers 200 even for
 a video that does not exist: one GET of YouTube's oEmbed address for that video instead (no HEAD, no retry; the
@@ -35,23 +45,36 @@ same pacing and User-Agent; robots.txt on www.youtube.com allows /oembed). 200 i
 (YouTube answered 400 for two made-up video ids on 2026-11-21); 401 and 403 (a private video, or one that may not
 be embedded), 429, a 5xx and a request that gets no answer are couldn't check, never broken (see check_youtube).
 
+A newspaper page on www.loc.gov (a /resource/ or /item/ address, loc_json) is checked through the Library's
+data address for the same page instead (the address with fo=json added to its query), because the page itself
+answers 403 to an automated request: one GET, no HEAD and no retry, at the host's Crawl-delay (5 seconds), which
+also keeps the check under the Library's published limit for that interface (20 requests a minute). Its answer
+is classified like any page's, with three differences (check_loc): a 200 that is not JSON is couldn't check (the
+Library warns that it may answer with a CAPTCHA page), a permanent redirect is other, never moved (the report
+must not offer the data address as the link's new one), and the result is listed under the page's address.
+
 Two limits keep one bad day from costing the run its report (a request that gets no answer takes TIMEOUT seconds,
 and the report is written only after the last link). When SILENT_LINKS links in a row to one host end with no
 answer (a timeout or a failed connection, the retry included), the check stops asking that host: the rest of its
-links are not requested. And DEADLINE_MINUTES after the check starts it stops requesting altogether (a request
-already waiting for its turn still goes). A link left unrequested either way is couldn't check, never broken, and
+links are not requested. And DEADLINE_MINUTES after the check starts it stops requesting altogether, including
+a request whose turn (the host's gap) would come after that time. A link left unrequested either way is couldn't
+check, never broken, and
 says why; the report counts those links (not_requested), the run summary and a warning on the run say the run was
 incomplete, and such a run never closes the open issue. Neither limit adds a request.
 
-Statuses: broken (404, 410, DNS failure, or still failing after the retry; also "probably broken": a 301 or 308
-on the way to a working homepage or top-level section page from a more specific address, see general_redirect),
-moved (a 301 or 308 on the way to any other working page at a different URL; the report gives the new one, so the
-link can be updated once the new page is checked to say the same thing), couldn't check (401, 403, 429 or another
-bot-protection answer: many sites block automated checks, so these are reported but never counted as broken),
-other (anything unexpected, with the status), OK. Three more cases count as couldn't check, because the checker
-cannot see the page behind them: a redirect to a page whose query sends the visitor back to the address asked for
-(?next=, ?return_to= and the like: a bot check or sign-in page, see bot_check_redirect), a timeout or failed
-connection on a host in BOT_CHECK_HOSTS, and a link that was not requested (the two limits above).
+Statuses (the maintainer's rule, 2026-12-04: broken means a visitor would hit a dead end too; couldn't check
+means only the check was blocked or the server was busy):
+  * broken: 404, 410 and any other 4xx except 401, 403, 407 and 429; a host name that does not exist (DNS "not
+    found", on both tries); a TLS (certificate) failure; and "probably broken": a 301 or 308 on the way to a
+    working homepage or top-level section page from a more specific address (see general_redirect);
+  * moved: a 301 or 308 on the way to any other working page at a different URL; the report gives the new one, so
+    the link can be updated once the new page is checked to say the same thing;
+  * couldn't check: 401, 403, 407, 429 or another bot-protection answer; any 5xx; a timeout, a failed connection or
+    a temporary DNS failure (on both tries); a page robots.txt does not let the check request; a redirect to a page
+    whose query sends the visitor back to the address asked for (?next=, ?return_to= and the like: a bot check or
+    sign-in page, see bot_check_redirect); and a link that was not requested (the two limits above). These are
+    reported but never counted as broken and never open the issue;
+  * other: anything unexpected, with the status; and OK.
 
 Links within the site are checked separately, from the built files alone (internal_problems): every link between
 pages must reach a page or file that was built, and every #fragment an id on its target page. That needs no
@@ -107,16 +130,19 @@ SILENT_LINKS = 2        # links in a row to one host that end with no answer bef
 DEADLINE_MINUTES = 45   # the check stops requesting this long after it starts; the job's own limit leaves room (a test)
 REDIRECTS = {301, 302, 303, 307, 308}
 PERMANENT = {301, 308}
-BROKEN_CODES = {404, 410}
-BLOCKED_CODES = {401, 403, 429, 999}   # 999: what some sites send automated clients
-TRANSIENT_ERRORS = {"timeout", "connection", "dns", "tls"}
-NO_ANSWER = {"timeout", "connection"}   # what counts toward SILENT_LINKS (a DNS or TLS failure is quick, and broken)
+BROKEN_CODES = {404, 410}             # and every other 4xx that is not in BLOCKED_CODES
+BLOCKED_CODES = {401, 403, 407, 429, 999}   # 999: what some sites send automated clients
+# A request that got no HTTP answer, by kind (LinkError): "dns" is a name that does not exist (broken, on both
+# tries), "dns-temp" a lookup that failed for now (couldn't check), and every one of them is retried once.
+TRANSIENT_ERRORS = {"timeout", "connection", "dns", "dns-temp", "tls"}
+NO_ANSWER = {"timeout", "connection"}   # what counts toward SILENT_LINKS (a DNS or TLS failure is quick)
 # Why a link was not requested (Pacer.stopped), with the words the report uses for each.
 NOT_REQUESTED = {"silent": "on a host that had stopped answering", "deadline": "after the run’s time limit"}
 GENERAL_SEGMENT_MAX = 20   # characters: a lone path segment this short (/company, /about, /news) is a section page
 GENERAL_DETAIL = "probably broken (redirects to a general page)"
 BOT_CHECK_DETAIL = "redirects to a bot check or sign-in page (the site blocks automated checks)"
 ROBOTS_DETAIL = "redirects to a page robots.txt disallows (not requested)"
+ROBOTS_UNREAD_DETAIL = "redirects to a host whose robots.txt could not be read (not requested)"
 # A redirect to an address that is not a web page (another scheme). The address is shown as "ended at", in a code span.
 BAD_REDIRECT_DETAIL = "redirects to an address that is not a web page"
 # Query keys a bot check or sign-in page uses to send the visitor on to the page they asked for (lowercase).
@@ -129,6 +155,14 @@ YOUTUBE_HOSTS = {"www.youtube.com", "youtube.com", "m.youtube.com"}
 YOUTUBE_ID = re.compile(r"[A-Za-z0-9_-]{11}")
 OEMBED = "https://www.youtube.com/oembed?url={watch}&format=json"
 OEMBED_WORDS = "from YouTube’s oEmbed address"
+# A newspaper page on loc.gov answers 403 to an automated request, so it is checked through the Library's data
+# address for the same page (check_loc). robots.txt on www.loc.gov allows both addresses for every user agent and
+# sets Crawl-delay: 5 (read 2026-12-07); the Library's page on limits gives 20 requests a minute for the JSON
+# interface, with a one-hour block above it (read 2026-12-07).
+LOC_HOSTS = {"www.loc.gov", "loc.gov"}
+LOC_PATHS = ("/resource/", "/item/")
+LOC_GAP = 5.0   # seconds between requests to LOC_HOSTS whatever robots.txt says or fails to say (60 / 5.5 < 20)
+LOC_WORDS = "from the Library’s data address"
 # Hosts that put the cited pages behind a bot check an automated client cannot pass, each checked by hand. There a
 # timeout or a failed connection means "couldn't check", not broken (a DNS or TLS failure is still broken). Add or
 # remove a host only through a pull request, with what was seen and when.
@@ -146,9 +180,10 @@ SKIP_GROUPS = {
                    "links to this repository (issue forms, security advisories, source files)"),
     "own-site": ("link to this site", "links to this site"),
     "mailto": ("email address (mailto:)", "email addresses (mailto:)"),
-    "robots": ("page on the schools’ athletics sites that robots.txt disallows",
-               "pages on the schools’ athletics sites that robots.txt disallows"),
 }
+# Why robots.txt kept a link from being requested (Pacer.robots_reason), with the words the report uses for each.
+# These are couldn't check like any other, and a complete run can have them (unlike NOT_REQUESTED).
+ROBOTS_REASONS = {"disallowed": "robots.txt disallows", "unreadable": "on a host whose robots.txt could not be read"}
 # Status keys, in report order, with their headings.
 STATUSES = {"broken": "Broken", "moved": "Moved permanently", "other": "Other",
             "blocked": "Couldn’t check", "ok": "OK"}
@@ -225,8 +260,7 @@ def scraped_pages(sources: dict) -> set:
 
 
 def skip_group(url: str, scraped: set) -> str | None:
-    """Which skip group a link belongs to, or None when it is checked. (The "robots" group is filled during the
-    run, by run_checks: only reading a site's robots.txt can say what it disallows.)"""
+    """Which skip group a link belongs to, or None when it is checked."""
     if url.lower().startswith("mailto:"):
         return "mailto"
     parts = urlparse(url)
@@ -328,46 +362,70 @@ class Response:
 class Pacer:
     """At least `gap` seconds between the end of one request to a host and the start of the next.
 
-    The schools' athletics sites (SOURCE_HOSTS) get the scraper's rules instead, from the same politeness.Pacer the
-    scraper uses: `robots_fetch(url) -> str` reads a host's robots.txt, once per run and before any page on that
-    host; the gap there is its Crawl-delay (politeness.DEFAULT_CRAWL_DELAY when it sets none or cannot be read,
-    never under politeness.MIN_GAP_SECONDS); and `allowed` says no to a page it disallows for our user agent.
-    Without a `robots_fetch` (a test of how one link is classified) every host simply gets `gap`.
+    robots.txt, read with politeness.Pacer, once per run and before any page on a host:
+      * `robots_fetch(url) -> str` reads it on the schools' athletics sites (SOURCE_HOSTS), with the scraper's
+        rules: the gap there is its Crawl-delay (politeness.DEFAULT_CRAWL_DELAY when it sets none or cannot be read,
+        never under politeness.MIN_GAP_SECONDS), and one that cannot be read lets the check go ahead;
+      * `others_fetch(url) -> str` reads it on every other host: the gap there is `gap` or its Crawl-delay if
+        longer, and one that cannot be read lets no page on that host be requested (unreadable="refuse").
+    `allowed` says no to a page robots.txt does not let the check request, and `robots_reason` says why. Without a
+    reader (a test of how one link is classified) those hosts simply get `gap` and every page is allowed.
 
     It also knows when to stop asking (`stopped`): a host after SILENT_LINKS links in a row there ended with no
     answer (`note` keeps the count), and every host once `deadline` seconds have passed since it was made (None:
     no time limit)."""
     def __init__(self, gap: float = HOST_GAP, clock=None, sleep=None, robots_fetch=None, log=None,
-                 deadline: float | None = None):
+                 deadline: float | None = None, others_fetch=None):
         self.gap, self.clock, self.sleep, self.last = gap, clock or time.monotonic, sleep or time.sleep, {}
         self.silent = {}                                     # host -> links in a row that ended with no answer
         self.deadline = deadline
         self.stop_at = None if deadline is None else self.clock() + deadline
-        self.schools = None
+        self.schools = self.others = None
         if robots_fetch is not None:
             self.schools = politeness.Pacer(fetch=robots_fetch, sleep=self.sleep, clock=self.clock, log=log)
+        if others_fetch is not None:
+            self.others = politeness.Pacer(fetch=others_fetch, sleep=self.sleep, clock=self.clock, log=log,
+                                           default_delay=gap, min_gap=gap, unreadable="refuse")
 
-    def _school(self, host: str) -> bool:
-        return self.schools is not None and host in SOURCE_HOSTS
+    def _robots(self, host: str):
+        """The politeness.Pacer that keeps this host's robots.txt, or None when no reader was given for it."""
+        return self.schools if host in SOURCE_HOSTS else self.others
 
     def allowed(self, url: str) -> bool:
-        """May this page be requested? Always yes off the schools' sites; on them, what robots.txt says (reading
-        it first if this is the run's first look at that host)."""
-        return not self._school(politeness.host_of(url)) or self.schools.allowed(url)
+        """May this page be requested? What robots.txt says (reading it first if this is the run's first look at
+        that host); always yes on a host with no reader."""
+        rules = self._robots(politeness.host_of(url))
+        return rules is None or rules.allowed(url)
+
+    def robots_reason(self, url: str) -> str:
+        """Why `allowed` said no (ROBOTS_REASONS): "unreadable" when the host's robots.txt could not be read."""
+        rules = self._robots(politeness.host_of(url))
+        return "unreadable" if rules is not None and politeness.host_of(url) in rules.unreadable else "disallowed"
+
+    def robots_detail(self, url: str) -> str:
+        host = politeness.host_of(url)
+        if self.robots_reason(url) == "unreadable":
+            return (f"robots.txt on {host} could not be read ({self._robots(host).unreadable[host]}), so no page on "
+                    "it was requested")
+        return f"robots.txt on {host} disallows it, so it was not requested"
 
     def gap_for(self, host: str) -> float:
-        if self._school(host):
-            return self.schools.delays.get(host, politeness.DEFAULT_CRAWL_DELAY)
-        return self.gap
+        rules = self._robots(host)
+        gap = self.gap if rules is None else rules.delays.get(host, rules.default_delay)
+        return max(gap, LOC_GAP) if host in LOC_HOSTS else gap
+
+    def wait(self, host: str) -> float:
+        """Seconds until the next request to this host may start (0 when it may start now)."""
+        rules = self._robots(host)
+        ends = [self.last[host]] if host in self.last else []
+        if rules is not None and host in rules.last:
+            ends.append(rules.last[host])                    # the robots.txt request counts as a request too
+        return max(0.0, max(ends) + self.gap_for(host) - self.clock()) if ends else 0.0
 
     def before(self, host: str) -> None:
-        ends = [self.last[host]] if host in self.last else []
-        if self._school(host) and host in self.schools.last:
-            ends.append(self.schools.last[host])            # the robots.txt request counts as a request too
-        if ends:
-            wait = max(ends) + self.gap_for(host) - self.clock()
-            if wait > 0:
-                self.sleep(wait)
+        wait = self.wait(host)
+        if wait > 0:
+            self.sleep(wait)
 
     def after(self, host: str) -> None:
         self.last[host] = self.clock()
@@ -378,10 +436,11 @@ class Pacer:
 
     def stopped(self, url: str) -> tuple | None:
         """(why, the detail for the report) when this address must not be requested any more, or None. "deadline":
-        the run's time is up. "silent": SILENT_LINKS links in a row to its host ended with no answer."""
-        if self.stop_at is not None and self.clock() >= self.stop_at:
-            return "deadline", f"not requested: the run reached its time limit ({self.deadline / 60:g} minutes)"
+        the run's time is up, or would be by the time this host's gap lets the request start. "silent":
+        SILENT_LINKS links in a row to its host ended with no answer."""
         host = (urlparse(url).hostname or "").lower()
+        if self.stop_at is not None and self.clock() + self.wait(host) >= self.stop_at:
+            return "deadline", f"not requested: the run reached its time limit ({self.deadline / 60:g} minutes)"
         if self.silent.get(host, 0) >= SILENT_LINKS:
             return "silent", (f"not requested: {host} gave no answer to {SILENT_LINKS} links in a row, so the run "
                               "stopped asking it")
@@ -396,9 +455,9 @@ def follow(method: str, url: str, transport, pacer: Pacer) -> dict:
         stopped = pacer.stopped(current)
         if stopped:                                          # a silent host or the time limit; never requested
             return {"status": None, "error": stopped[0], "detail": stopped[1], "final_url": current, "hops": hops}
-        if not pacer.allowed(current):                       # the schools' sites only; never requested
-            return {"status": None, "error": "robots", "detail": f"robots.txt on {host} disallows {current}",
-                    "final_url": current, "hops": hops}
+        if not pacer.allowed(current):                       # robots.txt says no; never requested
+            return {"status": None, "error": "robots", "detail": pacer.robots_detail(current),
+                    "robots": pacer.robots_reason(current), "final_url": current, "hops": hops}
         pacer.before(host)
         try:
             resp = transport(method, current, TIMEOUT)
@@ -507,24 +566,27 @@ def _bot_check_host(*urls: str) -> bool:
 
 
 ERROR_WORDS = {"timeout": "timed out", "connection": "could not connect", "dns": "DNS lookup failed",
-               "tls": "TLS (certificate) error"}
+               "dns-temp": "DNS lookup failed for now", "tls": "TLS (certificate) error"}
 
 
 def classify(url: str, result: dict, retried: bool) -> dict:
-    """{status, code, detail, final_url} for the last result of a link."""
-    code, final = result["status"], result["final_url"]
+    """{status, code, detail, final_url} for the last result of a link (the statuses in the module docstring)."""
+    code, final, error = result["status"], result["final_url"], result["error"]
     again = " (also on the retry)" if retried else ""
     out = {"code": code, "final_url": final if final != url else None}
-    if result["error"] in NOT_REQUESTED:
-        return {**out, "status": "blocked", "detail": result["detail"], "not_requested": result["error"]}
-    if result["error"] in ("timeout", "connection") and _bot_check_host(url, final):
+    if error in NOT_REQUESTED:
+        return {**out, "status": "blocked", "detail": result["detail"], "not_requested": error}
+    if error in ("timeout", "connection") and _bot_check_host(url, final):
         return {**out, "status": "blocked",
-                "detail": ERROR_WORDS[result["error"]] + again + "; the site puts its pages behind a bot check"}
-    if result["error"] in TRANSIENT_ERRORS:
-        return {**out, "status": "broken", "detail": ERROR_WORDS[result["error"]] + again}
-    if result["error"] == "robots":
-        return {**out, "status": "blocked", "detail": ROBOTS_DETAIL}
-    if result["error"]:
+                "detail": ERROR_WORDS[error] + again + "; the site puts its pages behind a bot check"}
+    if error == "tls" or (error == "dns" and retried):                # a visitor's browser fails the same way
+        return {**out, "status": "broken", "detail": ERROR_WORDS[error] + again}
+    if error in TRANSIENT_ERRORS:                                     # no answer, or not a certain one
+        return {**out, "status": "blocked", "detail": ERROR_WORDS[error] + again}
+    if error == "robots":
+        return {**out, "status": "blocked", "robots": result["robots"],
+                "detail": ROBOTS_DETAIL if result["robots"] == "disallowed" else ROBOTS_UNREAD_DETAIL}
+    if error:
         return {**out, "status": "other", "detail": result["detail"]}
     if 200 <= code < 300:
         if bot_check_redirect(url, final):
@@ -539,8 +601,10 @@ def classify(url: str, result: dict, retried: bool) -> dict:
         return {**out, "status": "broken", "detail": f"{code}"}
     if _bot_wall(result):
         return {**out, "status": "blocked", "detail": f"{code} (the site blocks automated checks)"}
+    if 400 <= code < 500:
+        return {**out, "status": "broken", "detail": f"{code}"}
     if code >= 500:
-        return {**out, "status": "broken", "detail": f"{code}{again}"}
+        return {**out, "status": "blocked", "detail": f"{code}{again} (a server error, not counted as broken)"}
     return {**out, "status": "other", "detail": f"{code}"}
 
 
@@ -586,14 +650,50 @@ def check_youtube(url: str, oembed: str, transport, pacer: Pacer) -> dict:
     return {**out, "status": "other", "detail": f"{code} {OEMBED_WORDS}"}
 
 
+def loc_json(url: str) -> str | None:
+    """The Library's data address for a page on loc.gov (a /resource/ or /item/ address over https, on
+    www.loc.gov or loc.gov): the same address with fo=json added to its query. None for any other address, and for
+    one that already names a format."""
+    p = urlparse(url)
+    if p.scheme != "https" or (p.hostname or "").lower() not in LOC_HOSTS or not p.path.startswith(LOC_PATHS):
+        return None
+    if any(key == "fo" for key, _ in parse_qsl(p.query, keep_blank_values=True)):
+        return None
+    return url + ("&" if p.query else "?") + "fo=json"
+
+
+def check_loc(url: str, api: str, transport, pacer: Pacer) -> dict:
+    """A page on loc.gov, checked with one GET of its data address (no HEAD, no retry; the body is never read),
+    classified like any page (classify), except: a 2xx that is not JSON is couldn't check (the Library may answer
+    with a CAPTCHA page), a permanent redirect is other, never moved (the data address is not the link's new one),
+    and the result is the page's."""
+    result = follow("GET", api, transport, pacer)
+    _note(result, pacer)
+    out = {**classify(api, result, retried=False), "url": url}
+    if out.get("not_requested") or out.get("robots"):
+        return out
+    kind = (result.get("headers") or {}).get("content-type", "")
+    if out["status"] == "ok" and "json" not in kind.lower():
+        return {**out, "status": "blocked",
+                "detail": f"{out['code']} {LOC_WORDS}, but not JSON (perhaps a CAPTCHA page), so it was not checked"}
+    if out["status"] == "moved":
+        return {**out, "status": "other", "detail": f"{out['detail']} {LOC_WORDS}: open the page by hand"}
+    if out["status"] == "ok":
+        return {**out, "detail": f"{out['detail']} {LOC_WORDS}: the page is there"}
+    return {**out, "detail": f"{out['detail']} ({LOC_WORDS})"}
+
+
 def check_link(url: str, transport, pacer: Pacer, sleep=None) -> dict:
     """HEAD, then a GET if HEAD did not answer 2xx, then one retry of the GET for a transient failure. A YouTube
-    watch link is checked through its oEmbed address instead (check_youtube). A request the pacer has stopped
-    (Pacer.stopped) is not made: the link is then couldn't check, unless an earlier GET already failed, which
-    stands."""
+    watch link is checked through its oEmbed address instead (check_youtube), and a page on loc.gov through its
+    data address (check_loc). A request the pacer has stopped (Pacer.stopped) is not made: the link is then
+    couldn't check, unless an earlier GET already failed, which stands."""
     oembed = youtube_oembed(url)
     if oembed:
         return check_youtube(url, oembed, transport, pacer)
+    api = loc_json(url)
+    if api:
+        return check_loc(url, api, transport, pacer)
     sleep = sleep or time.sleep
     result, retried = follow("HEAD", url, transport, pacer), False
     if not _ok(result):
@@ -620,12 +720,11 @@ def polite_order(urls: list) -> list:
     return out
 
 
-def run_checks(links: dict, transport, pacer: Pacer | None = None, sleep=None, log=print,
-               skipped: dict | None = None) -> list:
-    """Check every link, one request at a time. A link robots.txt disallows (the schools' sites only, see Pacer) is
-    not requested and gets no result: it is added to skipped["robots"], so the report counts it as skipped. A link
-    the pacer has stopped (its host went silent, or the run's time is up; Pacer.stopped) is not requested either,
-    and neither is its host's robots.txt: it is a result, couldn't check, with the reason."""
+def run_checks(links: dict, transport, pacer: Pacer | None = None, sleep=None, log=print) -> list:
+    """Check every link, one request at a time. A link robots.txt does not let the check request (see Pacer) is
+    not requested: it is couldn't check, with the reason ("robots"). A link the pacer has stopped (its host went
+    silent, or the run's time is up; Pacer.stopped) is not requested either, and neither is its host's robots.txt:
+    it is couldn't check, with the reason ("not_requested")."""
     pacer = pacer or Pacer(sleep=sleep)
     results, order = [], polite_order(list(links))
     for i, url in enumerate(order, 1):
@@ -634,10 +733,8 @@ def run_checks(links: dict, transport, pacer: Pacer | None = None, sleep=None, l
             result = {"url": url, "code": None, "final_url": None, "status": "blocked", "detail": stopped[1],
                       "not_requested": stopped[0]}
         elif not pacer.allowed(url):
-            if skipped is not None:
-                skipped.setdefault("robots", set()).add(url)
-            log(f"[{i}/{len(order)}] skipped  robots.txt disallows it, so it was not requested  {url}")
-            continue
+            result = {"url": url, "code": None, "final_url": None, "status": "blocked",
+                      "detail": pacer.robots_detail(url), "robots": pacer.robots_reason(url)}
         else:
             result = check_link(url, transport, pacer, sleep)
         result["used_on"] = links[url]
@@ -653,19 +750,6 @@ def requests_transport():
     session = requests.Session()
     session.headers.update({"User-Agent": USER_AGENT, "Accept": "text/html,application/xhtml+xml,*/*;q=0.8"})
 
-    def is_dns(exc) -> bool:
-        seen, todo = set(), [exc]
-        while todo:
-            e = todo.pop()
-            if e is None or id(e) in seen:
-                continue
-            seen.add(id(e))
-            if isinstance(e, socket.gaierror) or "NameResolution" in type(e).__name__:
-                return True
-            todo += [getattr(e, "reason", None), e.__cause__, e.__context__,
-                     *[a for a in getattr(e, "args", ()) if isinstance(a, BaseException)]]
-        return False
-
     def send(method: str, url: str, timeout: float) -> Response:
         try:
             resp = session.request(method, url, allow_redirects=False, timeout=timeout, stream=True)
@@ -674,7 +758,7 @@ def requests_transport():
         except requests.exceptions.SSLError as exc:
             raise LinkError("tls", str(exc)) from exc
         except requests.exceptions.ConnectionError as exc:
-            raise LinkError("dns" if is_dns(exc) else "connection", str(exc)) from exc
+            raise LinkError(dns_kind(exc) or "connection", str(exc)) from exc
         except requests.exceptions.RequestException as exc:
             raise LinkError("connection", str(exc)) from exc
         try:
@@ -685,12 +769,75 @@ def requests_transport():
     return send
 
 
+# A name that does not exist (NXDOMAIN, or no address for it): the two getaddrinfo answers that mean "not found".
+NOT_FOUND = {getattr(socket, name) for name in ("EAI_NONAME", "EAI_NODATA") if hasattr(socket, name)}
+ROBOTS_MAX_BYTES = 500 * 1024   # RFC 9309: parse at least 500 KiB; anything longer is cut there
+
+
+def dns_kind(exc) -> str | None:
+    """"dns" when the name does not exist (socket.EAI_NONAME, EAI_NODATA), "dns-temp" for any other failed
+    lookup (a temporary failure, a server failure, or a lookup error with no reason given), None otherwise."""
+    seen, todo, lookup = set(), [exc], False
+    while todo:
+        e = todo.pop()
+        if e is None or id(e) in seen:
+            continue
+        seen.add(id(e))
+        if isinstance(e, socket.gaierror):
+            return "dns" if e.errno in NOT_FOUND else "dns-temp"
+        lookup = lookup or "NameResolution" in type(e).__name__
+        todo += [getattr(e, "reason", None), e.__cause__, e.__context__,
+                 *[a for a in getattr(e, "args", ()) if isinstance(a, BaseException)]]
+    return "dns-temp" if lookup else None
+
+
 def robots_reader():
-    """How the live check reads a robots.txt: the scraper's own fetch (https only, the same site, size-capped, the
-    same User-Agent), so both read it the same way. Imported here because only the live check needs it."""
+    """How the live check reads robots.txt on the schools' sites: the scraper's own fetch (https only, the same
+    site, size-capped, the same User-Agent), so both read it the same way. Imported here because only the live
+    check needs it."""
     import scrape
 
     return scrape.fetch
+
+
+def others_robots_reader(log=print):
+    """How the live check reads robots.txt on every other host: one GET with the same User-Agent and TIMEOUT,
+    following at most MAX_REDIRECTS redirects to http(s) addresses (RFC 9309 allows another host), reading at most
+    ROBOTS_MAX_BYTES. A 4xx or 5xx raises with the answer attached (politeness.Pacer reads its status), and so does
+    any other failure, except two: a host name that does not exist and a TLS (certificate) failure give an empty
+    robots.txt (nothing disallowed), so the link is requested as usual and fails the same way, which is broken
+    (no server answered, and a visitor would hit the same dead end)."""
+    import requests   # only the live check needs it
+
+    session = requests.Session()
+    session.headers.update({"User-Agent": USER_AGENT})
+    session.max_redirects = MAX_REDIRECTS
+
+    def fetch(url: str) -> str:
+        try:
+            resp = session.get(url, timeout=TIMEOUT, stream=True, allow_redirects=True)
+        except requests.exceptions.SSLError as exc:
+            log(f"INFO {politeness.host_of(url)}: robots.txt failed TLS ({exc}); its links are requested as usual")
+            return ""
+        except requests.exceptions.ConnectionError as exc:
+            if dns_kind(exc) != "dns":
+                raise
+            log(f"INFO {politeness.host_of(url)}: the host name does not exist; its links are requested as usual")
+            return ""
+        try:
+            resp.raise_for_status()
+            if urlparse(resp.url).scheme not in ("http", "https"):
+                raise ValueError(f"{url} redirected to an address that is not a web page")
+            body = bytearray()
+            for chunk in resp.iter_content(chunk_size=65536):
+                body += chunk
+                if len(body) >= ROBOTS_MAX_BYTES:
+                    break
+            return bytes(body[:ROBOTS_MAX_BYTES]).decode("utf-8", errors="replace")
+        finally:
+            resp.close()
+
+    return fetch
 
 
 # ---- the report -------------------------------------------------------------------------------- #
@@ -704,6 +851,8 @@ def build_report(results: list, skipped: dict, checked_at: dt.datetime) -> dict:
         "totals": {"checked": len(results), **{s: sum(r["status"] == s for r in results) for s in STATUSES}},
         # Links left unrequested, by reason; they are part of "blocked" above. All zero on a complete run.
         "not_requested": {why: sum(r.get("not_requested") == why for r in results) for why in NOT_REQUESTED},
+        # Links robots.txt kept the check from requesting, by reason; part of "blocked" too, and expected.
+        "robots": {why: sum(r.get("robots") == why for r in results) for why in ROBOTS_REASONS},
         "skipped": {group: len(urls) for group, urls in skipped.items()},
         "links": links,
     }
@@ -735,6 +884,15 @@ def not_requested_line(report: dict) -> str:
     return (f"This run was incomplete: {plural(total, 'link')} not requested "
             f"({', '.join(f'{n} {NOT_REQUESTED[why]}' for why, n in left.items())}), counted under couldn’t check. "
             f"Run the link check again by hand to check {'it' if total == 1 else 'them'}.")
+
+
+def robots_line(report: dict) -> str:
+    """One sentence when robots.txt kept links from being requested, else "" (also for an older report)."""
+    kept = {why: n for why, n in (report.get("robots") or {}).items() if n and why in ROBOTS_REASONS}
+    if not kept:
+        return ""
+    return (f"Not requested because of robots.txt, counted under couldn’t check: "
+            + ", ".join(f"{plural(n, 'link')} {ROBOTS_REASONS[why]}" for why, n in kept.items()) + ".")
 
 
 def skipped_line(report: dict) -> str:
@@ -776,6 +934,7 @@ def render_markdown(report: dict, include_ok: bool = True) -> str:
     shown = list(STATUSES) if include_ok else [s for s in STATUSES if s != "ok"]
     lines = [f"# Link check, {fmt_date(report['checked_at'])}", "", totals_line(report)]
     lines += ["", not_requested_line(report)] if not_requested_line(report) else []
+    lines += ["", robots_line(report)] if robots_line(report) else []
     lines += ["", skipped_line(report)]
     lines += sections(report, shown)
     if not include_ok:
@@ -884,14 +1043,17 @@ def main(argv=None) -> int:
         sys.stdout.reconfigure(encoding="utf-8")   # the curly apostrophe on a Windows console
     if args.command == "check":
         links, skipped = collect(args.site, args.data)
-        # Logs each school host's robots.txt and delay; the time limit counts from here.
-        pacer = Pacer(robots_fetch=robots_reader(), log=print, deadline=DEADLINE_MINUTES * 60)
-        results = run_checks(links, requests_transport(), pacer, skipped=skipped)
+        # Logs each host's robots.txt and delay; the time limit counts from here.
+        pacer = Pacer(robots_fetch=robots_reader(), others_fetch=others_robots_reader(), log=print,
+                      deadline=DEADLINE_MINUTES * 60)
+        results = run_checks(links, requests_transport(), pacer)
         report = build_report(results, skipped, now_utc())
         write_report(report, args.out)
         print(totals_line(report))
         if not_requested_line(report):                           # a warning on the Actions run; plain text elsewhere
             print(f"::warning title=Link check incomplete::{not_requested_line(report)}")
+        if robots_line(report):
+            print(robots_line(report))
         print(skipped_line(report))
         print(f"Wrote {args.out / 'link-report.md'} and link-report.json")
     else:
