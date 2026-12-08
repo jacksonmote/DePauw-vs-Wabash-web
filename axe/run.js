@@ -103,7 +103,8 @@ async function main() {
   const pages = htmlPages(ROOT);
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}`;
-  // The sandbox is off because Ubuntu 24.04 runners block Chrome's; the only input is this repository's own pages.
+  // The sandbox is off: Ubuntu 24.04 runners blocked Chrome's, and it has not been tried on 26.04. The only input is
+  // this repository's own pages.
   const launch = { args: ["--no-sandbox"] };
   if (process.env.AXE_BROWSER) launch.executablePath = process.env.AXE_BROWSER;
   else launch.channel = "chrome";
