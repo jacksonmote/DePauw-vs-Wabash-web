@@ -49,7 +49,8 @@ be embedded), 429, a 5xx and a request that gets no answer are couldn't check, n
 A newspaper page on www.loc.gov (a /resource/ or /item/ address, loc_json) is checked through the Library's
 data address for the same page instead (the address with fo=json added to its query), because the page itself
 answers 403 to an automated request: one GET, no HEAD and no retry, at the host's Crawl-delay (5 seconds), which
-also keeps the check under the Library's published limit for that interface (20 requests a minute). Its answer
+also keeps the check under the Library's published limit for that interface (20 requests a minute), and with a
+longer timeout, LOC_TIMEOUT seconds (that interface is slow at times; SILENT_LINKS still applies). Its answer
 is classified like any page's, with four differences (check_loc): only a 404 or a 410 is broken there, and any
 other 4xx is couldn't check (the maintainer's rule, 2026-12-08, until a page the Library has really removed shows
 what that address answers); a 200 that is not JSON is couldn't check (the Library warns that it may answer with a
@@ -57,7 +58,7 @@ CAPTCHA page); a permanent redirect is other, never moved or probably broken (th
 address as the link's new one); and the result is listed under the page's address.
 
 Two limits keep one bad day from costing the run its report (a request that gets no answer takes TIMEOUT seconds,
-and the report is written only after the last link). When SILENT_LINKS links in a row to one host end with no
+LOC_TIMEOUT on loc.gov's data address, and the report is written only after the last link). When SILENT_LINKS links in a row to one host end with no
 answer (a timeout or a failed connection, the retry included), the check stops asking that host: the rest of its
 links are not requested. And DEADLINE_MINUTES after the check starts it stops requesting altogether, including
 a request whose turn (the host's gap) would come after that time. A link left unrequested either way is couldn't
@@ -168,6 +169,11 @@ OEMBED_WORDS = "from YouTube’s oEmbed address"
 LOC_HOSTS = {"www.loc.gov", "loc.gov"}
 LOC_PATHS = ("/resource/", "/item/")
 LOC_GAP = 5.0   # seconds between requests to LOC_HOSTS whatever robots.txt says or fails to say (60 / 5.5 < 20)
+# Seconds a request to loc.gov may take while a page is checked through its data address, where TIMEOUT applies
+# everywhere else (the maintainer's rule, 2026-12-08: on the branch runs of 2026-12-07 and 2026-12-08 that address
+# timed out at TIMEOUT on 4 of 36 pages, and on 2 in a row, which stopped the check asking loc.gov). SILENT_LINKS
+# still stops asking a silent loc.gov after two links, so it costs at most two of these.
+LOC_TIMEOUT = 60
 LOC_WORDS = "from the Library’s data address"
 # The only answers that make a loc.gov page broken (the maintainer's rule, 2026-12-08): any other 4xx there is
 # couldn't check until a page the Library has really removed shows what its data address answers.
@@ -457,8 +463,9 @@ class Pacer:
         return None
 
 
-def follow(method: str, url: str, transport, pacer: Pacer) -> dict:
-    """One request and its redirects. {status, headers, error, detail, final_url, hops: [(code, to)]}."""
+def follow(method: str, url: str, transport, pacer: Pacer, loc: bool = False) -> dict:
+    """One request and its redirects. {status, headers, error, detail, final_url, hops: [(code, to)]}. With loc
+    (check_loc), a request to LOC_HOSTS may take LOC_TIMEOUT seconds; every other request takes TIMEOUT."""
     hops, current = [], url
     for _ in range(MAX_REDIRECTS + 1):
         host = (urlparse(current).hostname or "").lower()
@@ -470,7 +477,7 @@ def follow(method: str, url: str, transport, pacer: Pacer) -> dict:
                     "robots": pacer.robots_reason(current), "final_url": current, "hops": hops}
         pacer.before(host)
         try:
-            resp = transport(method, current, TIMEOUT)
+            resp = transport(method, current, LOC_TIMEOUT if loc and host in LOC_HOSTS else TIMEOUT)
         except LinkError as exc:
             return {"status": None, "error": exc.kind, "detail": exc.detail, "final_url": current, "hops": hops}
         finally:
@@ -682,12 +689,12 @@ def loc_json(url: str) -> str | None:
 
 
 def check_loc(url: str, api: str, transport, pacer: Pacer) -> dict:
-    """A page on loc.gov, checked with one GET of its data address (no HEAD, no retry; the body is never read),
-    classified like any page (classify), except: only a 404 or 410 is broken, and any other 4xx is couldn't check
+    """A page on loc.gov, checked with one GET of its data address (no HEAD, no retry; the body is never read; up
+    to LOC_TIMEOUT seconds a request on loc.gov), classified like any page (classify), except: only a 404 or 410 is broken, and any other 4xx is couldn't check
     (LOC_BROKEN_CODES); a 2xx that is not JSON is couldn't check (the Library may answer with a CAPTCHA page); a
     permanent redirect is other, never moved or probably broken (the data address is not the link's new one); and
     the result is the page's."""
-    result = follow("GET", api, transport, pacer)
+    result = follow("GET", api, transport, pacer, loc=True)
     _note(result, pacer)
     out = {**classify(api, result, retried=False), "url": url}
     if out.get("not_requested") or out.get("robots"):
