@@ -15,6 +15,14 @@ which pages it may read. Standard library only.
 A robots.txt that is missing (404) allows everything; one that cannot be read at all (an error page, a bot
 wall, a timeout) also lets the run go ahead, at the default delay, with a warning: the pages themselves were
 allowed the last time robots.txt was read, and a failure to read it says nothing about them.
+
+The link check reads robots.txt on every other host it requests with the same Pacer, set differently
+(scraper/linkcheck.py): its own default and minimum delay (2 seconds, or the host's Crawl-delay if longer), and
+`unreadable="refuse"`, the rule of RFC 9309 for a host we know nothing about: a robots.txt that answers any 4xx
+but a 429 allows everything, and one that cannot be read (a 429, a 5xx, a timeout, a failed connection, a refused redirect) lets
+no page on that host be requested (`Pacer.unreadable` records why). A host name that does not exist and a
+TLS failure are not "cannot be read": the link check's reader returns an empty robots.txt for them, so the link
+fails on its own and is reported as broken. The schools keep the rule above.
 """
 
 from __future__ import annotations
@@ -35,6 +43,9 @@ DEFAULT_CRAWL_DELAY = 30.0   # seconds, when robots.txt sets none or cannot be r
 MIN_GAP_SECONDS = 3.0        # never closer together than this, whatever robots.txt says
 
 
+REFUSED = object()           # rules for a host whose robots.txt could not be read, under unreadable="refuse"
+
+
 class Disallowed(Exception):
     """robots.txt does not allow this page for our user agent; it was not requested."""
 
@@ -45,16 +56,23 @@ def host_of(url: str) -> str:
 
 class Pacer:
     """Polite access to the schools' sites for one run. `fetch(url) -> str` does the request (scrape.fetch in
-    production); `sleep` and `clock` are injectable so tests never wait."""
+    production); `sleep` and `clock` are injectable so tests never wait. `default_delay` (when robots.txt sets no
+    Crawl-delay or cannot be read), `min_gap` (never closer than this) and `unreadable` ("allow": go ahead when
+    robots.txt cannot be read; "refuse": request nothing on that host, though any 4xx answer still allows
+    everything) keep the schools' values unless a caller sets them (the link check, for every other host)."""
 
     def __init__(self, fetch=None, sleep=time.sleep, clock=time.monotonic, user_agent: str = USER_AGENT,
-                 log=None):
+                 log=None, default_delay: float = DEFAULT_CRAWL_DELAY, min_gap: float = MIN_GAP_SECONDS,
+                 unreadable: str = "allow"):
+        assert unreadable in ("allow", "refuse"), unreadable
         self.fetch = fetch
         self.sleep = sleep
         self.clock = clock
         self.user_agent = user_agent
         self.log = log or (lambda msg: print(msg, file=sys.stderr))
-        self.rules: dict = {}      # host -> RobotFileParser, or None when robots.txt could not be read
+        self.default_delay, self.min_gap, self.on_unreadable = default_delay, min_gap, unreadable
+        self.rules: dict = {}      # host -> RobotFileParser; None (go ahead) or REFUSED when it could not be read
+        self.unreadable: dict = {} # host -> why its robots.txt could not be read (unreadable="refuse" only)
         self.delays: dict = {}     # host -> seconds between requests
         self.last: dict = {}       # host -> clock() at the end of the previous request
         self.requests = Counter()  # host -> requests made this run (robots.txt included)
@@ -64,7 +82,7 @@ class Pacer:
     def _request(self, url: str) -> str:
         host = host_of(url)
         if host in self.last:
-            remaining = self.last[host] + self.delays.get(host, DEFAULT_CRAWL_DELAY) - self.clock()
+            remaining = self.last[host] + self.delays.get(host, self.default_delay) - self.clock()
             if remaining > 0:
                 self.waited[host] += remaining
                 self.sleep(remaining)
@@ -83,33 +101,38 @@ class Pacer:
         if host in self.delays:
             return self.rules[host]
         robots_url = f"{urlparse(url).scheme}://{urlparse(url).netloc}/robots.txt"
-        self.delays[host] = DEFAULT_CRAWL_DELAY
+        self.delays[host] = self.default_delay
         try:
             text = self._request(robots_url)
         except Exception as exc:  # noqa: BLE001 - any failure means "could not read it"
             status = getattr(getattr(exc, "response", None), "status_code", None)
-            if status == 404:
-                self.log(f"INFO {host}: no robots.txt (404), so every page is allowed; waiting "
-                         f"{DEFAULT_CRAWL_DELAY:g} s between requests")
+            refuse = self.on_unreadable == "refuse"
+            if status == 404 or (refuse and status is not None and 400 <= status < 500 and status != 429):
+                self.log(f"INFO {host}: no robots.txt ({status}), so every page is allowed; waiting "
+                         f"{self.default_delay:g} s between requests")
                 parser = urllib.robotparser.RobotFileParser()
                 parser.parse([])
                 self.rules[host] = parser
+            elif refuse:
+                self.log(f"WARN {host}: robots.txt could not be read ({exc}); no page on it is requested")
+                self.rules[host] = REFUSED
+                self.unreadable[host] = f"answered {status}" if status is not None else type(exc).__name__
             else:
                 self.log(f"WARN {host}: robots.txt could not be read ({exc}); going ahead with "
-                         f"{DEFAULT_CRAWL_DELAY:g} s between requests")
+                         f"{self.default_delay:g} s between requests")
                 self.rules[host] = None
             return self.rules[host]
         parser = urllib.robotparser.RobotFileParser()
         parser.parse(text.splitlines())
         delay = parser.crawl_delay(self.user_agent)
-        self.delays[host] = max(MIN_GAP_SECONDS, float(delay) if delay is not None else DEFAULT_CRAWL_DELAY)
+        self.delays[host] = max(self.min_gap, float(delay) if delay is not None else self.default_delay)
         self.rules[host] = parser
         self.log(f"INFO {host}: robots.txt read, {self.delays[host]:g} s between requests")
         return parser
 
     def allowed(self, url: str) -> bool:
         rules = self._robots(host_of(url), url)
-        return rules is None or rules.can_fetch(self.user_agent, url)
+        return rules is not REFUSED and (rules is None or rules.can_fetch(self.user_agent, url))
 
     def get(self, url: str) -> str:
         """One page, after robots.txt says yes and the host's delay has passed."""
@@ -119,5 +142,5 @@ class Pacer:
         return self._request(url)
 
     def report(self) -> str:
-        return "; ".join(f"{h}: {self.requests[h]} request(s), {self.delays.get(h, DEFAULT_CRAWL_DELAY):g} s apart"
+        return "; ".join(f"{h}: {self.requests[h]} request(s), {self.delays.get(h, self.default_delay):g} s apart"
                          for h in sorted(self.requests)) or "no requests"
