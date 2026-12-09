@@ -141,10 +141,11 @@ class FakeWeb:
     (status, {headers}) or a LinkError kind string. The last answer repeats. Every request takes half a second of
     fake time."""
     def __init__(self, script, clock):
-        self.script, self.clock, self.calls = script, clock, []
+        self.script, self.clock, self.calls, self.timeouts = script, clock, [], []
 
     def __call__(self, method, url, timeout):
-        assert timeout == linkcheck.TIMEOUT
+        assert timeout in (linkcheck.TIMEOUT, linkcheck.LOC_TIMEOUT)
+        self.timeouts.append((url, timeout))
         self.calls.append((method, url, self.clock()))
         answers = self.script[(method, url)]
         answer = answers.pop(0) if len(answers) > 1 else answers[0]
@@ -492,12 +493,12 @@ class FakeRobots:
         return body
 
 
-def run_with_robots(urls, script=None, by_host=None, others=None, deadline=None):
+def run_with_robots(urls, script=None, by_host=None, others=None, deadline=None, web_class=None):
     """run_checks over `urls` with the school rules on, and robots.txt on every other host too when `others` (a
     FakeRobots) is given. (results, web, robots, clock); `robots` records the reads of both readers."""
     clock = FakeClock()
     script = script if script is not None else {("HEAD", u): [200] for u in urls}
-    web, robots = FakeWeb(script, clock), FakeRobots(clock, by_host)
+    web, robots = (web_class or FakeWeb)(script, clock), FakeRobots(clock, by_host)
     others_fetch = None
     if others is not None:
         others.clock, others.calls = clock, robots.calls                          # one clock, one list of reads
@@ -1428,6 +1429,7 @@ def test_a_loc_gov_page_costs_one_get_of_its_data_address_and_is_listed_under_th
     result, web = check({("GET", API): [answer]}, url=PAGE)
     assert (result["status"], result["detail"]) == (status, detail)
     assert [(m, u) for m, u, _ in web.calls] == [("GET", API)]                # one request: no HEAD, no retry
+    assert web.timeouts == [(API, linkcheck.LOC_TIMEOUT)]                     # the longer timeout (2026-12-08)
     assert result["url"] == PAGE and result["final_url"] is None
 
 
@@ -1438,6 +1440,34 @@ def test_a_loc_gov_data_address_that_moves_is_other_never_moved_and_a_temporary_
     assert result["detail"] == "301 to a new address from the Library’s data address: open the page by hand"
     result, _ = check({("GET", API): [(302, new)], ("GET", new): [(200, JSON)]}, url=PAGE)
     assert result["status"] == "ok"
+
+
+def test_only_loc_gov_requests_made_for_its_data_address_get_the_longer_timeout():
+    """The maintainer's rule of 2026-12-08: 60 seconds on loc.gov's data address, every other request unchanged:
+    a redirect from it to another host, and a loc.gov link that is not a newspaper page, keep TIMEOUT."""
+    assert (linkcheck.TIMEOUT, linkcheck.LOC_TIMEOUT) == (20, 60)
+    moved = "https://www.loc.gov/resource/sn82015313/1928-02-15/ed-1/?sp=12&fo=json&st=text"
+    away = "https://example.org/elsewhere"
+    _, web = check({("GET", API): [(302, moved)], ("GET", moved): [(302, away)], ("GET", away): [200]}, url=PAGE)
+    assert web.timeouts == [(API, 60), (moved, 60), (away, 20)]
+    plain = "https://www.loc.gov/about/"
+    _, web = check({("HEAD", plain): [200]}, url=plain)
+    assert web.timeouts == [(plain, 20)]
+
+
+def test_loc_gov_pages_that_give_no_answer_cost_two_long_timeouts_then_the_rest_are_not_requested():
+    """A silent loc.gov still stops the check asking it after SILENT_LINKS links, so the longer timeout costs at
+    most two minutes; an answer in between clears the count, as on any host."""
+    pages = [f"https://www.loc.gov/resource/sn82015313/1928-02-1{i}/ed-1/?sp=1" for i in range(6)]
+    script = {("GET", linkcheck.loc_json(p)): ["timeout"] for p in pages}
+    script[("GET", linkcheck.loc_json(pages[1]))] = [(200, JSON)]                # an answer between two timeouts
+    others = FakeRobots(None, {"www.loc.gov": LOC_ROBOTS})
+    results, web, _, clock = run_with_robots(pages, script, others=others, web_class=SlowWeb)
+    by = {r["url"]: r for r in results}
+    assert [by[p]["status"] for p in pages[:4]] == ["blocked", "ok", "blocked", "blocked"]
+    assert [u for _, u, _ in web.calls] == [linkcheck.loc_json(p) for p in pages[:4]]   # one GET each, no retry
+    assert all(by[p].get("not_requested") == "silent" for p in pages[4:])
+    assert clock() - 1000.0 <= 3 * linkcheck.LOC_TIMEOUT + 4 * linkcheck.LOC_GAP + 5
 
 
 def test_a_loc_gov_data_address_that_redirects_to_the_front_page_is_other_not_probably_broken():
