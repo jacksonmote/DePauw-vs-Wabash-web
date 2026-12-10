@@ -35,7 +35,8 @@ The loop, one pass every CADENCE (sooner when the window opens): fetch the data 
 and after RELAY_AFTER in the job, while a window is open or still to open, start a fresh watcher run marked
 as a relay, then stop: jobs on GitHub's runners may last 6 hours at most. The relay is handed the games still
 owed a final update (`--watched sport:date,...`), so a relay that starts after the last window closed still
-starts that final update.
+starts that final update. Only sports scraper/sources.json names are watched or handed over (gameday.known_sports):
+any other key in the data or in `--watched` is named in the log and left out.
 
 `--test-dispatch` (a hand-started run with the test_dispatch input) skips the gate's game check and starts one
 "Update data and deploy site" run on main with gameday=true, then stops: proof that the dispatch works, on any
@@ -440,6 +441,9 @@ def main(argv=None) -> int:
         return 2
     try:
         handed_over = decode_watched(args.watched) if args.relay else set()
+    except (OSError, json.JSONDecodeError) as exc:      # scraper/sources.json, not the input: without it nothing can be checked
+        print(f"watcher: cannot read scraper/sources.json: {exc}", file=sys.stderr)
+        return 1
     except ValueError:
         print(f"--watched must be sport:YYYY-MM-DD, comma-separated: {args.watched!r}", file=sys.stderr)
         return 2

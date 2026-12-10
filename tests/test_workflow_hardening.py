@@ -236,6 +236,19 @@ def test_the_watcher_never_goes_on_without_sources_json(tmp_path, monkeypatch):
     assert out.failed is True and started == []
 
 
+@pytest.mark.parametrize("text", [None, "{"])
+def test_a_relay_that_cannot_read_sources_json_says_so_and_fails(tmp_path, monkeypatch, capsys, text):
+    """The message names the file, never the hand-over, which was fine."""
+    hostile_day(tmp_path, monkeypatch, "2026-11-14T14:00")
+    sources, real = tmp_path / "sources.json", gameday.known_sports
+    if text:
+        sources.write_text(text)
+    monkeypatch.setattr(gameday, "known_sports", lambda sports: real(sports, sources))
+    assert watcher.main(["gate", "--no-fetch", "--relay", "--watched", "football:2026-11-14"]) == 1
+    err = capsys.readouterr().err
+    assert "cannot read scraper/sources.json" in err and "--watched" not in err
+
+
 def scrape_step() -> dict:
     return next(s for s in flows()["update-and-deploy.yml"]["jobs"]["build"]["steps"] if s.get("name") == "Scrape")
 
