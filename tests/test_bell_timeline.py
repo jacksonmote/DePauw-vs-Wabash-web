@@ -191,7 +191,7 @@ def test_the_standings_are_read_from_the_seasons(games):
     assert b["held_ties"] == sum(1 for game in last["held"] if game["result"] == "T")
 
 
-# ---- a second game in a season does not count for the Bell (the maintainer's decision, 2026-12-10) ---------------
+# ---- a second game in a season does not count for the Bell (the maintainer's decision) ---------------------------
 
 def rematch(date, result, d=14, w=21):
     """A later meeting of the season (the playoffs): the season field is the year the season began, as on the pages."""

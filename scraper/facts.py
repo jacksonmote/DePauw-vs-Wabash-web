@@ -34,7 +34,7 @@ def football_season(g: dict) -> int:
 
 def is_bell_game(game: dict, football: list) -> bool:
     """Is this football game, played or scheduled, the season's Monon Bell game? From BELL_START on, only the first
-    game of a season is (the maintainer's decision, 2026-12-10): when the teams meet again, in the playoffs say, that
+    game of a season is (the maintainer's decision): when the teams meet again, in the playoffs say, that
     game does not count for the Bell. `football` holds the other games, played or scheduled; a postponed one is not
     among them. It has never happened so far. The rule is automatic because no ruling could be written in time: a
     ruling has to find its game on a school's page, so it cannot exist until the game has been played."""
