@@ -209,6 +209,29 @@ def test_the_countdown_is_only_for_a_football_game_that_is_the_next_meeting(tmp_
     assert countdown(page(tmp_path, postponed, now=eastern(2026, 11, 10))) is None
 
 
+def test_there_is_no_countdown_to_a_second_game_in_a_season(tmp_path):
+    """Only a season's first football game is the Bell game (facts.is_bell_game): in the week of a playoff rematch the
+    plain next-meeting box shows, whether the first game is in the history, waits for its result or is still ahead."""
+    first, again = sched("2027-11-13"), sched("2027-11-27", "12:00 PM")
+    both = {"football": entry(first, again)}
+    assert countdown(page(tmp_path, both, now=eastern(2027, 11, 10))) == "3 days to the Bell game"     # the first one
+    for schedule, now in ((both, (2027, 11, 22)), (both, (2027, 11, 27))):                              # result pending
+        html = page(tmp_path, schedule, now=eastern(*now))
+        assert countdown(html) is None and soup(html).find(id="next-meeting")["class"] == ["next-meeting"]
+        assert "Nov 27 · 12:00 PM" in soup(html).find(id="next-meeting").get_text()
+    best = ("football", again)
+    assert render.bell_week_days(best, dt.date(2027, 11, 24), [{"date": "2027-11-13"}, again]) is None  # in the history
+    assert render.bell_week_days(best, dt.date(2027, 11, 24), [{"date": "2026-11-14"}, again]) == 3     # last year's is
+    january = ("football", sched("2028-01-09"))
+    assert render.bell_week_days(january, dt.date(2028, 1, 5), [{"date": "2027-11-13"}]) is None
+
+
+def test_a_postponed_first_game_leaves_the_countdown_to_the_next_one(tmp_path):
+    """A postponed game was not played, so the game after it is the season's first."""
+    schedule = {"football": entry(sched("2027-11-13", status="postponed"), sched("2027-11-20"))}
+    assert countdown(page(tmp_path, schedule, now=eastern(2027, 11, 13))) == "7 days to the Bell game"
+
+
 def test_the_countdown_window_is_one_named_constant():
     assert render.BELL_WEEK_DAYS == 7
     best = ("football", {"date": "2026-11-14"})

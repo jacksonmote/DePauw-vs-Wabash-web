@@ -246,11 +246,10 @@ def ordered(data: dict) -> list:
 
 
 def bell_game(football_games: list, year: int) -> dict | None:
-    """The football game (the Monon Bell game since 1932) played in `year`, or None. A game with only a
-    placeholder date has no trustworthy year, so it is skipped."""
-    found = [g for g in football_games
-             if g.get("date_known", True) and int(g["date"][:4]) == year and year >= facts.BELL_START]
-    return max(found, key=lambda g: g["date"]) if found else None
+    """The Monon Bell game of the `year` season (facts.bell_seasons says which game that is), or None. A game with
+    only a placeholder date has no trustworthy year, so it is skipped."""
+    seasons = facts.bell_seasons([g for g in football_games if g.get("date_known", True)])
+    return next((s["game"] for s in seasons if s["year"] == year), None)
 
 
 def game_line(game: dict, year: int | None = None) -> str:

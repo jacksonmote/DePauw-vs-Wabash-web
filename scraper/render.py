@@ -1136,7 +1136,10 @@ def next_meeting_section(per_sport: dict, pending: dict, sports: dict, today: dt
             lines.append(f'<p class="next-pending">{esc(sports[key]["name"])}: result pending</p>')
     if not lines:
         return ""
-    countdown = bell_week_countdown(best, today)
+    played = sports["football"]["games"] if "football" in sports else []
+    others = [*played, *pending.get("football", []),
+              *(g for g in per_sport.get("football", []) if g.get("status") != "postponed")]
+    countdown = bell_week_countdown(best, today, others)
     if countdown:
         lines.insert(0, countdown)
     cls = "next-meeting next-meeting-bell" if countdown else "next-meeting"
@@ -1144,19 +1147,21 @@ def next_meeting_section(per_sport: dict, pending: dict, sports: dict, today: dt
                       heading(2, "next-meeting", "Next meeting"), *lines, '</section>'])
 
 
-def bell_week_days(best: tuple | None, today: dt.date) -> int | None:
-    """Days from `today` (the Eastern date) to the next meeting when that meeting is the football game and is at
-    most BELL_WEEK_DAYS away, else None. Postponed games never get here (next_overall skips them)."""
-    if not best or best[0] != "football":
+def bell_week_days(best: tuple | None, today: dt.date, football: list = ()) -> int | None:
+    """Days from `today` (the Eastern date) to the next meeting when that meeting is the Monon Bell game and is at
+    most BELL_WEEK_DAYS away, else None. `football` holds the football games played, waiting for a result or ahead:
+    a second game in a season is not the Bell game (facts.is_bell_game). Postponed games never get here
+    (next_overall skips them)."""
+    if not best or best[0] != "football" or not facts.is_bell_game(best[1], football):
         return None
     days = (dt.date.fromisoformat(best[1]["date"]) - today).days
     return days if 0 <= days <= BELL_WEEK_DAYS else None
 
 
-def bell_week_countdown(best: tuple | None, today: dt.date) -> str:
+def bell_week_countdown(best: tuple | None, today: dt.date, football: list = ()) -> str:
     """The Bell-week line: "N days to the Bell game", or "Today" on game day. The dated meeting line always
     follows it, because the page can be up to one run old."""
-    days = bell_week_days(best, today)
+    days = bell_week_days(best, today, football)
     if days is None:
         return ""
     if days == 0:
@@ -1306,8 +1311,9 @@ def game_day_text(e: dict, sports: dict, several: bool) -> str:
 
 
 def bell_holder_sentence(e: dict, sports: dict) -> str:
-    """After a football final, who holds the Monon Bell now ("" for any other sport)."""
-    if e["key"] != "football":
+    """After the Bell game's final, who holds the Monon Bell now ("" for any other sport, and for a football game
+    that was not for the Bell: beside its score the line would read as if it had been)."""
+    if e["key"] != "football" or not facts.is_bell_game(e, sports["football"]["games"]):
         return ""
     b = facts.bell(sports["football"]["games"])
     return f"{b['holder']} holds the Monon Bell." if b and b["holder"] else ""

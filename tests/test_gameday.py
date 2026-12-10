@@ -264,6 +264,15 @@ def test_a_tie_is_a_final_too_and_the_bell_stays_where_it_was(tmp_path):
     assert t == "Final: Tie 7–7 · DePauw holds the Monon Bell."
 
 
+def test_a_second_football_game_in_a_season_says_nothing_about_the_bell(tmp_path):
+    """Only a season's first game counts for the Bell, so a playoff rematch's banner gives the score alone."""
+    first, again = played("2026-11-14", "W", 16, 10), played("2026-11-28", "L", 14, 21)
+    t, _, _ = banner(tmp_path, "2026-11-28 17:00", {"football": []}, {"football": football(first, again)})
+    assert t == "Final: Wabash 21, DePauw 14"
+    t, _, _ = banner(tmp_path, "2026-11-14 17:00", {"football": []}, {"football": football(first)})
+    assert t == "Final: DePauw 16, Wabash 10 · DePauw holds the Monon Bell."
+
+
 def test_only_football_mentions_the_bell(tmp_path):
     sports = {"mens-lacrosse": sport("mens-lacrosse", "Men's Lacrosse", lacrosse()["games"] + [
         played("2026-04-10", "W", 12, 4, location="home", site="Greencastle, IN")])}
