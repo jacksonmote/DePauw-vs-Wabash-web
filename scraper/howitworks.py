@@ -333,7 +333,7 @@ def content(data: dict, rules: dict, kept: int, *, sources_html: str, not_includ
         f'<a href="{esc(overrides_url)}">data/overrides.json</a> on GitHub.</p>',
         '<p>A ruling can also set aside a row that is not a game between the two teams, or that repeats another '
         'row. It can record a date that a newspaper or yearbook of the time gives when the school’s page has '
-        'none, and a place when the page has none or the source shows another one. Two kinds of ruling are '
+        'none, and a place when the page has none. Two kinds of ruling are '
         'exceptions to “DePauw’s version counts”: one chooses the score, when DePauw’s own records contradict '
         'its history page, and one replaces the place DePauw’s page lists, when a source of the time shows '
         f'where the game was played ({plural(len(replaced), "game")} so far'

@@ -87,7 +87,8 @@ PLACEHOLDER_DAYS = {(1, 1), (1, 2), (1, 3)}
 # taken as undated, one whose score the schools disagree on would not pair with DePauw's row and would count twice.
 # A fixed season, not "every season before the current one": under that rule a Jan 2 game is safe only until the
 # next season's first game, and then counts twice after all. tests/test_placeholders.py pins the number to the pages
-# and fails if a later placeholder ever shows up; then read the row, and raise this only if it has no real date.
+# and fails on a pull request if a later placeholder ever shows up (late_stand_ins); in production that is a warning
+# that names the row, and every sport still updates. Read the row, and raise this only if it has no real date.
 PLACEHOLDER_LAST_SEASON = 1997
 NEAR_MISS_DAYS = 5
 
@@ -150,6 +151,31 @@ def is_placeholder(g: dict) -> bool:
     PLACEHOLDER_LAST_SEASON; after it, a date on those days is as good as any other."""
     d = dt.date.fromisoformat(g["date"])
     return (d.month, d.day) in PLACEHOLDER_DAYS and season_key(g) <= PLACEHOLDER_LAST_SEASON
+
+
+def stand_ins(depauw: list, wabash: list) -> list:
+    """Wabash's rows on Jan 1 to Jan 3 that look like stand-ins for "no date", whatever season they are in, told from
+    real games on those days by what a real game has and they do not: a site, or a row on DePauw's page within the date
+    window. A row with a site counts only when DePauw's page has its game (same season and score) on another day and
+    no other row of Wabash's is that game: a rematch that ends like an earlier meeting is a real game. The merge never
+    uses this (it goes by is_placeholder); it only finds the rows a person should read."""
+    def close(a, b):
+        return day_gap(a["date"], b["date"]) <= MAX_DATE_GAP_DAYS
+
+    def is_stand_in(row):
+        d = dt.date.fromisoformat(row["date"])
+        if (d.month, d.day) not in PLACEHOLDER_DAYS or any(close(x, row) for x in depauw):
+            return False
+        elsewhere = [x for x in depauw if season_key(x) == season_key(row) and score(x) == score(row)]
+        unlisted = [x for x in elsewhere if not any(close(x, y) and score(x) == score(y) for y in wabash)]
+        return not row["site"] or bool(unlisted)
+    return [row for row in wabash if is_stand_in(row)]
+
+
+def late_stand_ins(depauw: list, wabash: list) -> list:
+    """The stand_ins in a season after PLACEHOLDER_LAST_SEASON: rows the merge believes that may have no real date.
+    Empty today. A real game can be one for a while: on those days, with no site, before DePauw's page lists it."""
+    return [row for row in stand_ins(depauw, wabash) if season_key(row) > PLACEHOLDER_LAST_SEASON]
 
 
 def day_gap(a: str, b: str) -> int:

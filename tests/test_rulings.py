@@ -767,7 +767,7 @@ def test_the_how_it_works_page_says_which_rulings_are_exceptions_to_depauws_vers
     out, data = built
     text = text_of((out / "how-it-works" / "athletics" / "index.html").read_text(encoding="utf-8"))
     assert ("It can record a date that a newspaper or yearbook of the time gives when the school’s page has none, "
-            "and a place when the page has none or the source shows another one.") in text
+            "and a place when the page has none. Two kinds of ruling are exceptions") in text
     assert ("Two kinds of ruling are exceptions to “DePauw’s version counts”: one chooses the score, when DePauw’s "
             "own records contradict its history page, and one replaces the place DePauw’s page lists, when a source "
             "of the time shows where the game was played (1 game so far: Football, Nov 20, 1915). Each of these "

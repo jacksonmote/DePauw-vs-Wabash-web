@@ -148,6 +148,7 @@ jobs:
       commit: ${{ steps.summary.outputs.commit }}
       blocked: ${{ steps.summary.outputs.blocked }}
       merge_failed: ${{ steps.summary.outputs.merge_failed }}
+      late_dates: ${{ steps.summary.outputs.late_dates }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -167,19 +168,23 @@ jobs:
       # change to a ruling or to the merge code makes it stale until it is rebuilt. This does it without
       # fetching. It may not stop the deploy: a sport whose merge fails (a ruling that no longer finds its row)
       # keeps its last good data and is written to MERGE_FAILED_FILE for the summary and the report job, and the
-      # step exits non-zero, as in a normal scrape.
+      # step exits non-zero, as in a normal scrape. LATE_DATES_FILE (here and on the Scrape step, which writes it
+      # afresh) names any Wabash row dated Jan 1 to Jan 3 that may have no real date: a warning, never a failure.
       - name: Re-merge series.json from the saved copies
         id: remerge
         continue-on-error: true
         env:
           MERGE_FAILED_FILE: ${{ runner.temp }}/merge-failed.txt
+          LATE_DATES_FILE: ${{ runner.temp }}/late-dates.txt
         run: python scraper/scrape.py --remerge-only
 
       # Tests must pass before any source or publication step runs. Scraper failures remain tolerated
       # so validated fallback data can be published; the "report" job marks those runs red afterward,
       # as it does for an HTML validation problem. MERGE_FAILURES, set here and nowhere else, lets the one test
       # that re-merges the live files skip a sport whose merge fails (it keeps its last good data and the report
-      # job names it), so one stale ruling does not stop every sport's updates. Pull-request checks stay hard.
+      # job names it), so one stale ruling does not stop every sport's updates. It also lets the one test that looks
+      # for a late placeholder date in the live files pass: the scraper names the row (LATE_DATES_FILE) and the report
+      # job turns the run red, because the row may be a real game. Pull-request checks stay hard on both.
       - name: Run tests
         id: tests
         env:
@@ -204,6 +209,7 @@ jobs:
           APPLY_REVIEWED: ${{ inputs.apply_reviewed_changes }}
           SCOPE: ${{ needs.gate.outputs.scope }}
           MERGE_FAILED_FILE: ${{ runner.temp }}/merge-failed.txt
+          LATE_DATES_FILE: ${{ runner.temp }}/late-dates.txt
         # The arguments are a bash array, each quoted: the scope reaches the scraper as one argument whatever it holds
         # (the gate already keeps only sport keys that sources.json names).
         run: |
@@ -266,7 +272,11 @@ jobs:
           if [ -s "$RUNNER_TEMP/merge-failed.txt" ]; then
             merge_failed=$(sort -u "$RUNNER_TEMP/merge-failed.txt" | paste -sd ',' - | sed 's/,/, /g')
           fi
-          if [ "$scrape" != "failed" ] && [ "$commit" = "ok" ] && [ -z "$blocked" ] && [ -z "$merge_failed" ]; then problems=false; else problems=true; fi
+          late_dates=""
+          if [ -s "$RUNNER_TEMP/late-dates.txt" ]; then
+            late_dates=$(sort -u "$RUNNER_TEMP/late-dates.txt" | paste -sd ',' - | sed 's/,/, /g')
+          fi
+          if [ "$scrape" != "failed" ] && [ "$commit" = "ok" ] && [ -z "$blocked" ] && [ -z "$merge_failed" ] && [ -z "$late_dates" ]; then problems=false; else problems=true; fi
           if [ -n "$merge_failed" ]; then
             message="The merge failed for: $merge_failed. Each keeps its last good data while the other sports update and deploy. A ruling in data/overrides.json probably no longer finds its row: fix it in a pull request (pull-request checks fail until then). Review the Re-merge and Scrape step logs."
             {
@@ -275,6 +285,15 @@ jobs:
               echo "$message"
             } >> "$GITHUB_STEP_SUMMARY"
             echo "::warning title=Merge failed::$message"
+          fi
+          if [ -n "$late_dates" ]; then
+            message="Wabash's page has a date from Jan 1 to Jan 3 that may stand for no date: $late_dates. Nothing was stopped: it counts as a game on that day and every sport still updates. A real game clears this by itself once DePauw's page lists it or Wabash's page gives its site. If the row has no real date, raise PLACEHOLDER_LAST_SEASON in scraper/merge.py in a pull request. Pull-request checks fail until then."
+            {
+              echo "## Warning: a game may have no real date"
+              echo
+              echo "$message"
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning title=Placeholder date::$message"
           fi
           if [ "$commit" = "failed" ]; then
             message="The data commit to the data branch failed, so the stored data was not updated. Publishing continues with the data this run scraped; review the Commit if data changed step logs and the Protect data ruleset."
@@ -291,6 +310,7 @@ jobs:
             echo "commit=$commit"
             echo "blocked=$blocked"
             echo "merge_failed=$merge_failed"
+            echo "late_dates=$late_dates"
           } >> "$GITHUB_OUTPUT"
 
   validate:
@@ -450,8 +470,9 @@ jobs:
   report:
     # A failed test or render stops the build directly. This turns the run red after the deployment attempt for
     # the problems that do not stop publishing: a scraper failure, a sport whose merge failed (last good data kept,
-    # named), a page robots.txt now disallows (not requested, last good data kept), HTML validation that failed or
-    # was skipped (or whose job did not finish), or a data commit that was rejected.
+    # named), a Wabash row dated Jan 1 to Jan 3 that may have no real date (named; nothing is held back), a page
+    # robots.txt now disallows (not requested, last good data kept), HTML validation that failed or was skipped (or
+    # whose job did not finish), or a data commit that was rejected.
     needs: [build, deploy, validate]
     if: ${{ !cancelled() && needs.build.result == 'success' && (needs.build.outputs.problems == 'true' || needs.validate.result != 'success' || needs.validate.outputs.validation != 'ok') }}
     runs-on: ubuntu-26.04
@@ -464,12 +485,16 @@ jobs:
           COMMIT: ${{ needs.build.outputs.commit }}
           BLOCKED: ${{ needs.build.outputs.blocked }}
           MERGE_FAILED: ${{ needs.build.outputs.merge_failed }}
+          LATE_DATES: ${{ needs.build.outputs.late_dates }}
         run: |
           if [ "$SCRAPE" = "failed" ]; then
             echo "The scraper reported a failure. Check the Scrape step logs (on a run that read no pages, the Re-merge step) and the deployment result."
           fi
           if [ -n "$MERGE_FAILED" ]; then
             echo "The merge failed for: $MERGE_FAILED. Each keeps its last good data while the other sports update and deploy. A ruling in data/overrides.json probably no longer finds its row: fix it in a pull request."
+          fi
+          if [ -n "$LATE_DATES" ]; then
+            echo "Wabash's page has a date from Jan 1 to Jan 3 that may stand for no date: $LATE_DATES. Nothing was stopped: it counts as a game on that day and every sport still updates. Read the row on Wabash's page; the build job's run summary says what to do."
           fi
           if [ -n "$BLOCKED" ]; then
             echo "robots.txt now disallows pages the scraper needs, so they were not requested and their last good data is kept: $BLOCKED"
