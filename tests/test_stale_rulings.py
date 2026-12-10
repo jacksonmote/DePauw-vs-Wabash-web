@@ -142,7 +142,7 @@ def test_only_the_update_workflows_test_step_sets_merge_failures_and_the_pull_re
 
 
 def test_the_remerge_and_scrape_steps_name_failed_sports_in_the_file_the_summary_reads():
-    assert named_step("Re-merge series.json from the saved copies")["env"] == {"MERGE_FAILED_FILE": FAILED_FILE}
+    assert named_step("Re-merge series.json from the saved copies")["env"]["MERGE_FAILED_FILE"] == FAILED_FILE
     assert named_step("Scrape")["env"]["MERGE_FAILED_FILE"] == FAILED_FILE
     assert named_step("Re-merge series.json from the saved copies")["continue-on-error"] is True
     assert '"$RUNNER_TEMP/merge-failed.txt"' in named_step("Summarize")["run"]
@@ -166,7 +166,7 @@ def run_summary(tmp_path, failed_text):
 def test_the_summary_names_each_failed_sport_once_and_counts_it_as_a_problem(tmp_path):
     lines, stdout, summary = run_summary(tmp_path, "Men's Swimming and Diving\nFootball\nMen's Swimming and Diving\n")
     assert lines == ["problems=true", "scrape=failed", "commit=ok", "blocked=",
-                     "merge_failed=Football, Men's Swimming and Diving"]
+                     "merge_failed=Football, Men's Swimming and Diving", "late_dates="]
     assert stdout.startswith("::warning title=Merge failed::The merge failed for: Football, Men's Swimming and Diving.")
     assert "keeps its last good data while the other sports update and deploy" in summary.read_text(encoding="utf-8")
 

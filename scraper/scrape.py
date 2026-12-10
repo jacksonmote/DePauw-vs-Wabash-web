@@ -24,6 +24,9 @@ Safety rules, so a bad night never wipes good data:
     load (see fetch), so the same rule applies: that school's previous games are kept.
   * A sport whose merge fails (a ruling in overrides.json no longer finds its row) keeps its last good merged
     data, and its name goes to the file MERGE_FAILED_FILE names, when set, for the workflow's report.
+  * A Wabash row on Jan 1 to Jan 3 of a season after merge.PLACEHOLDER_LAST_SEASON that looks like a placeholder
+    (merge.late_stand_ins) is only a warning: the row counts on its date, every sport still updates and the exit code
+    is unchanged. It is named in the file LATE_DATES_FILE names, when set, for the workflow's report.
   * Exit code is non-zero if any page or merge failed, so the GitHub Action shows red.
   * The "last checked" time (.checked-at, uncommitted) is written only after a live run in which
     at least one page loaded and validated. A run where every page failed leaves it alone.
@@ -712,6 +715,30 @@ def note_merge_failures(names: list, path: Optional[str] = None) -> None:
             f.write("".join(f"{n}\n" for n in names))
 
 
+def note_late_dates(cfg: dict, raw_sports: dict, path: Optional[str] = None) -> None:
+    """Warn about each Wabash row that merge.late_stand_ins finds in this run's saved copies, and write "<sport>
+    <date>", one per line, to the file named by LATE_DATES_FILE (an environment variable, for the same reason as
+    MERGE_FAILED_FILE). The file is written afresh each time, empty when there is none, so after the scrape it says
+    what the scrape found, not what the re-merge found before it. Only our own sport name and the date go in, never
+    text from a page. It never raises: it finds rows for a person to read, and must not stop an update."""
+    lines = []
+    for sport in cfg["sports"]:
+        games = {school: (raw_sports[school].get(sport["key"]) or {}).get("games") or [] for school in ("depauw", "wabash")}
+        try:
+            rows = merge.late_stand_ins(games["depauw"], games["wabash"])
+        except Exception as exc:  # rows the merge could not read either: that failure is reported as the merge's
+            print(f"WARN {sport['name']}: the Jan 1 to Jan 3 rows could not be checked: {exc}")
+            continue
+        for row in rows:
+            lines.append(f"{sport['name']} {row['date']}")
+            print(f"WARN {sport['name']:<16} Wabash  {row['date']} is in a season after {merge.PLACEHOLDER_LAST_SEASON} "
+                  "and looks like a placeholder for a game with no date; it counts as a game on that day")
+    path = path if path is not None else os.environ.get("LATE_DATES_FILE")
+    if path:
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            f.write("".join(f"{line}\n" for line in lines))
+
+
 def scrape_schedules(cfg: dict, previous: dict, fixtures: Optional[Path], pacer,
                      history: Optional[dict] = None, today: Optional[dt.date] = None,
                      only: Optional[set] = None) -> dict:
@@ -898,6 +925,7 @@ def main(argv=None) -> int:
             if key in prev_sports:
                 new_sports[key] = prev_sports[key]
     note_merge_failures([s["name"] for s in cfg["sports"] if ("merge", s["key"]) in failures])
+    note_late_dates(cfg, new_raw)
 
     out = build_output(new_sports, previous)
     changed = (json.dumps(out["sports"], sort_keys=True) != json.dumps(prev_sports, sort_keys=True)

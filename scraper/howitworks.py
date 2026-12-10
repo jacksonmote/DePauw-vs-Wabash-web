@@ -77,10 +77,9 @@ def fmt_date(iso: str) -> str:
 
 def row_words(school: str, row: dict) -> str:
     """A row as a ruling names it: 'Wabash’s row for Jan 6, 1944 (DePauw 69, Wabash 49)', or for a tie
-    '... (Tie 7–7)' (facts.TIE_FORMAT, like every result on the site). A row dated on a placeholder day says only
-    its year, because the page lists no real date."""
-    month_day = tuple(int(x) for x in row["date"].split("-")[1:])
-    when = row["date"][:4] if month_day in merge.PLACEHOLDER_DAYS else fmt_date(row["date"])
+    '... (Tie 7–7)' (facts.TIE_FORMAT, like every result on the site). A row dated on a placeholder says only its
+    year, because the page lists no real date."""
+    when = row["date"][:4] if merge.is_placeholder(row) else fmt_date(row["date"])
     d, w = row["score"]
     if d is None:
         score = "no score listed"
@@ -334,7 +333,7 @@ def content(data: dict, rules: dict, kept: int, *, sources_html: str, not_includ
         f'<a href="{esc(overrides_url)}">data/overrides.json</a> on GitHub.</p>',
         '<p>A ruling can also set aside a row that is not a game between the two teams, or that repeats another '
         'row. It can record a date that a newspaper or yearbook of the time gives when the school’s page has '
-        'none, and a place when the page has none or the source shows another one. Two kinds of ruling are '
+        'none, and a place when the page has none. Two kinds of ruling are '
         'exceptions to “DePauw’s version counts”: one chooses the score, when DePauw’s own records contradict '
         'its history page, and one replaces the place DePauw’s page lists, when a source of the time shows '
         f'where the game was played ({plural(len(replaced), "game")} so far'

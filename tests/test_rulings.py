@@ -347,6 +347,81 @@ def test_a_found_site_must_fit_the_home_or_away_its_page_lists(tmp_path):
     assert merge.place_problem("neutral", "Indianapolis, IN") is None and merge.place_problem("unknown", None) is None
 
 
+def place_ruling(tmp_path, school, **place):
+    return rules(tmp_path, found=[found(school, "1950-05-09", "10-11", **place)])
+
+
+@pytest.mark.parametrize("listed, place, result", [
+    ({"loc": "neutral"}, {"location": "home", "site": "Greencastle, IN"}, ("home", "Greencastle, IN")),
+    ({"loc": "neutral"}, {"location": "away"}, ("away", None)),
+    ({"loc": "neutral"}, {"location": "neutral", "site": "Muncie, IN"}, ("neutral", "Muncie, IN")),
+    ({"loc": "unknown"}, {"location": "away", "site": "Crawfordsville, IN"}, ("away", "Crawfordsville, IN")),
+    ({"loc": "away"}, {"site": "Crawfordsville, IN"}, ("away", "Crawfordsville, IN")),              # the site is open
+    ({"loc": "away"}, {"location": "away", "site": "Crawfordsville, IN"}, ("away", "Crawfordsville, IN")),
+], ids=["no place", "location alone", "a neutral site", "unknown", "site alone", "the same location and a site"])
+def test_a_found_place_on_wabashs_row_fills_what_its_page_leaves_blank(tmp_path, listed, place, result):
+    [game] = merge.merge_sport([], [g("1950-05-09", 10, 11, **listed)], rules=place_ruling(tmp_path, "wabash", **place)).games
+    assert (game["location"], game["site"]) == result and game["ruled"][0]["what"] == ["place"]
+
+
+@pytest.mark.parametrize("listed, place, problem", [
+    ({"loc": "away", "site": "Crawfordsville, IN"}, {"location": "home", "site": "Greencastle, IN"},
+     "the page lists another place for that row (away, Crawfordsville, IN)"),
+    ({"loc": "away"}, {"location": "home"}, "the page lists another place for that row (away)"),
+    ({"loc": "neutral", "site": "Indianapolis, IN"}, {"location": "home"},
+     "the page lists another place for that row (neutral, Indianapolis, IN)"),
+    ({"loc": "neutral", "site": "Indianapolis, IN"}, {"site": "Muncie, IN"}, "the page lists another place for that row"),
+    ({"loc": "unknown", "site": "Crawfordsville, IN"}, {"location": "home", "site": "Greencastle, IN"},
+     "the page lists another place for that row (Crawfordsville, IN)"),
+    ({"loc": "home", "site": "Greencastle, Ind."}, {"location": "home", "site": "Greencastle, IN"},
+     "the page now lists that place itself (home, Greencastle, Ind.)"),
+    ({"loc": "home"}, {"location": "home"}, "the page now lists that place itself (home)"),
+], ids=["another place", "another location", "a neutral site", "another site", "the site alone", "caught up", "caught up, no site"])
+def test_a_found_place_never_replaces_a_place_wabashs_page_lists(tmp_path, listed, place, problem):
+    row = g("1950-05-09", 10, 11, **listed)
+    with pytest.raises(merge.MergeError) as err:
+        merge.merge_sport([], [row], rules=place_ruling(tmp_path, "wabash", **place))
+    assert f"found ruling gives Wabash's row 1950-05-09 10-11 a place, but {problem}" in str(err.value)
+    assert "on Wabash's page a found place only fills a blank. Remove the ruling's place" in str(err.value)
+    # the guard holds whether or not DePauw's page lists the game too
+    with pytest.raises(merge.MergeError, match="only fills a blank"):
+        merge.merge_sport([g("1950-05-09", 10, 11)], [row], rules=place_ruling(tmp_path, "wabash", **place))
+
+
+def test_a_found_place_may_replace_the_place_depauws_page_lists(tmp_path):
+    # the one exception (football, Nov 20, 1915): the same ruling that Wabash's row refuses is fine on DePauw's
+    row, place = g("1950-05-09", 10, 11, loc="away", site="Crawfordsville, IN"), {"location": "neutral", "site": "Muncie, IN"}
+    [game] = merge.merge_sport([row], [], rules=place_ruling(tmp_path, "depauw", **place)).games
+    assert (game["location"], game["site"]) == ("neutral", "Muncie, IN")
+    with pytest.raises(merge.MergeError, match="only fills a blank"):
+        merge.merge_sport([], [row], rules=place_ruling(tmp_path, "wabash", **place))
+
+
+def test_a_found_location_must_fit_the_site_its_page_lists(tmp_path):
+    # a ruling that gives only the location is checked against the row's own site, on either school's page
+    row = g("1950-05-09", 10, 11, loc="unknown", site="Crawfordsville, IN")
+    for school, rows in (("depauw", ([row], [])), ("wabash", ([], [row]))):
+        with pytest.raises(merge.MergeError, match=r'a "home" game is in Greencastle, Ind\., not at "Crawfordsville, IN"'):
+            merge.merge_sport(*rows, rules=place_ruling(tmp_path, school, location="home"))
+        [game] = merge.merge_sport(*rows, rules=place_ruling(tmp_path, school, location="away")).games
+        assert (game["location"], game["site"]) == ("away", "Crawfordsville, IN")
+
+
+def test_the_committed_rulings_replace_a_listed_place_on_depauws_page_only():
+    # every found place on Wabash's page is for a row that lists none; the one on DePauw's page is the exception
+    from test_merge import both_schools
+    places_found = []
+    for key, sport in merge.load_overrides(ROOT / "data" / "overrides.json").items():
+        for r in sport["found"]:
+            if "location" in r or "site" in r:
+                rows = both_schools(key)[0 if r["school"] == "depauw" else 1]
+                [row] = [x for x in rows if (x["date"], merge.score(x)) == merge._ruled(r["row"])
+                         and r["row"].get("season", x["season"]) == x["season"]]
+                places_found.append((r["school"], merge.overtaken_place(row, r) is not None, key, r["row"]["date"]))
+    assert [x for x in places_found if x[1]] == [("depauw", True, "football", "1915-11-20")]
+    assert sum(x[0] == "wabash" for x in places_found) > 0
+
+
 # ---- note --------------------------------------------------------------------------------------- #
 
 def test_a_note_ruling_puts_its_note_on_the_game_and_changes_nothing_else(tmp_path):
@@ -692,7 +767,7 @@ def test_the_how_it_works_page_says_which_rulings_are_exceptions_to_depauws_vers
     out, data = built
     text = text_of((out / "how-it-works" / "athletics" / "index.html").read_text(encoding="utf-8"))
     assert ("It can record a date that a newspaper or yearbook of the time gives when the school’s page has none, "
-            "and a place when the page has none or the source shows another one.") in text
+            "and a place when the page has none. Two kinds of ruling are exceptions") in text
     assert ("Two kinds of ruling are exceptions to “DePauw’s version counts”: one chooses the score, when DePauw’s "
             "own records contradict its history page, and one replaces the place DePauw’s page lists, when a source "
             "of the time shows where the game was played (1 game so far: Football, Nov 20, 1915). Each of these "
