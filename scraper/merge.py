@@ -12,14 +12,14 @@ row a ruling in data/overrides.json says is a different game.
      name one row of one school's page (or, for a score, the pair), each with a reason and its sources:
      set_aside (the row is not a game between the two teams, or repeats another row: not counted), found
      (a date found in another source for a row whose page lists no usable date, or a place found in another
-     source, which may replace the place the page lists), note (a note shown on the game) and score (Wabash's
-     version of a disputed score counts, where DePauw's own records contradict its history page; it never
-     changes a winner). A score ruling, and a found place on a row of DePauw's page, are the two exceptions
-     to "DePauw's version counts".
+     source, which may replace the place DePauw's page lists but only fills what Wabash's page leaves blank),
+     note (a note shown on the game) and score (Wabash's version of a disputed score counts, where DePauw's
+     own records contradict its history page; it never changes a winner). A score ruling, and a found place on
+     a row of DePauw's page, are the two exceptions to "DePauw's version counts".
   1. Same date and same score.
   2. Rows with no usable date match by season and score. A date is unusable when it is a placeholder
-     (a Wabash row on Jan 1 to Jan 3) or falls in a month the sport is not played (season_months).
-     The usable date, if either row has one, is the game's date.
+     (a Wabash row on Jan 1 to Jan 3 of a season up to PLACEHOLDER_LAST_SEASON) or falls in a month the
+     sport is not played (season_months). The usable date, if either row has one, is the game's date.
   3. Dates within MAX_DATE_GAP_DAYS of each other with the same score: one game, flagged date_differs.
   4. Same date, different score or result: one disputed game.
   5. Dates within MAX_DATE_GAP_DAYS, the same winner and scores within SCORE_TOLERANCE of each other:
@@ -82,6 +82,13 @@ SOURCES = Path(__file__).resolve().parent / "sources.json"
 MAX_DATE_GAP_DAYS = 2
 SCORE_TOLERANCE = 3       # how far each side's score may differ (points, runs, goals) in a near-date dispute
 PLACEHOLDER_DAYS = {(1, 1), (1, 2), (1, 3)}
+# The last season (the year it ends in) in which a Wabash row on one of those days is a placeholder: the season of
+# the newest real one, a tennis match of 1997. A later row on Jan 1 to Jan 3 is believed, because it is a real game:
+# taken as undated, one whose score the schools disagree on would not pair with DePauw's row and would count twice.
+# A fixed season, not "every season before the current one": under that rule a Jan 2 game is safe only until the
+# next season's first game, and then counts twice after all. tests/test_placeholders.py pins the number to the pages
+# and fails if a later placeholder ever shows up; then read the row, and raise this only if it has no real date.
+PLACEHOLDER_LAST_SEASON = 1997
 NEAR_MISS_DAYS = 5
 
 SWAP = {"W": "L", "L": "W", "T": "T"}
@@ -139,8 +146,10 @@ def normalize_season(season: str | None, date: str) -> str:
 
 
 def is_placeholder(g: dict) -> bool:
+    """Is this Wabash row's date only a stand-in for "no date"? Jan 1 to Jan 3 of a season up to
+    PLACEHOLDER_LAST_SEASON; after it, a date on those days is as good as any other."""
     d = dt.date.fromisoformat(g["date"])
-    return (d.month, d.day) in PLACEHOLDER_DAYS
+    return (d.month, d.day) in PLACEHOLDER_DAYS and season_key(g) <= PLACEHOLDER_LAST_SEASON
 
 
 def day_gap(a: str, b: str) -> int:
@@ -327,6 +336,24 @@ def place_problem(location, site) -> str | None:
         return 'a "neutral" game needs its "site"'
     if location == "neutral" and any(town in text for town in towns.values()):
         return f'"{site}" is a home or an away game, not a neutral site'
+    return None
+
+
+def overtaken_place(g: dict, r: dict) -> str | None:
+    """Why a found ruling may not give this row of Wabash's page its place, or None when it may. The ruling only fills
+    what the page leaves blank: a page that lists no location, or is marked neutral with no site (no_place), lists no
+    place, and one with a location but no site leaves the site open. It never replaces a place the page lists, and
+    when the page has come to list all of it there is nothing left to fill. (On DePauw's page a found place may
+    replace the listed one: the second exception to "DePauw's version counts".)"""
+    listed = {"location": None if g.get("location") not in LOCATIONS or no_place(g) else g["location"],
+              "site": g.get("site") or None}
+    same = {"location": lambda a, b: a == b, "site": lambda a, b: places.ap_place(a) == places.ap_place(b)}
+    given = [k for k in listed if k in r]
+    shown = ", ".join(str(v) for v in listed.values() if v)
+    if any(listed[k] and not same[k](listed[k], r[k]) for k in given):
+        return f"the page lists another place for that row ({shown})"
+    if all(listed[k] for k in given):
+        return f"the page now lists that place itself ({shown})"
     return None
 
 
@@ -661,8 +688,9 @@ def _row_rulings(depauw: list, wabash: list, rules: dict, months) -> tuple:
     "ruled". Every ruling must name exactly one row, and a row takes at most one ruling of each kind:
     anything else raises MergeError, like any other stale ruling. So does a ruling the page has overtaken: a
     set_aside ruling for a repeat (one that names its row's season) when the other copy is gone, a found date for
-    a row whose page now lists a usable date or whose season does not hold the date, and a found place that
-    contradicts itself (place_problem)."""
+    a row whose page now lists a usable date or whose season does not hold the date, a found place for a row of
+    Wabash's page that lists a place itself (overtaken_place), and a found place that contradicts itself
+    (place_problem)."""
     lists = {"depauw": list(depauw), "wabash": list(wabash)}
     taken: dict = {}                               # (kind, school, index) -> the ruling that named the row
     aside, drop = [], {"depauw": set(), "wabash": set()}
@@ -720,13 +748,16 @@ def _row_rulings(depauw: list, wabash: list, rules: dict, months) -> tuple:
                     listed["date"] = None
                     g["date"], g["_date_ruled"] = r["date"], True
                 if "location" in r or "site" in r:
+                    if r["school"] == "wabash" and (problem := overtaken_place(g, r)):
+                        raise MergeError(f"overrides.json found ruling gives {_row_name(r)} a place, but {problem}: on "
+                                         f"Wabash's page a found place only fills a blank. Remove the ruling's place")
                     what.append("place")
                     listed.update(location=g.get("location"), site=g.get("site"))
                     g["location"] = r.get("location", g.get("location"))
                     g["site"] = r.get("site", g.get("site"))
-                    # A ruling that gives both was checked when the file was read; one that gives only the site
-                    # must still fit the home or away the page lists.
-                    if "location" not in r and (problem := place_problem(g["location"], g["site"])):
+                    # A ruling that gives both was checked when the file was read; one that gives only the location or
+                    # only the site must still fit what the page lists for the other.
+                    if problem := place_problem(g["location"], g["site"]):
                         raise MergeError(f"overrides.json found ruling for {_row_name(r)}: {problem}")
                 entry = {"kind": "found", "school": school, "what": what, "listed": listed, "sources": r["sources"]}
             g["_ruled"] = [*g.get("_ruled", []), entry]

@@ -71,7 +71,7 @@ def test_a_placeholder_with_no_match_stays_a_wabash_game_with_no_known_date():
 
 
 def test_only_jan_1_to_3_count_as_placeholders_and_a_confirmed_date_is_real():
-    assert [merge.is_placeholder(g(d)) for d in ("2020-01-01", "2020-01-03", "2020-01-04", "2020-02-01")] == \
+    assert [merge.is_placeholder(g(d)) for d in ("1920-01-01", "1920-01-03", "1920-01-04", "1920-02-01")] == \
         [True, True, False, False]
     r = merged([g("1978-01-02", 82, 73)], [g("1978-01-02", 82, 73)])     # DePauw agrees on a Jan 2 date
     assert r.games[0]["source"] == "both" and "date_known" not in r.games[0]

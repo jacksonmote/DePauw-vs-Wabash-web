@@ -77,10 +77,9 @@ def fmt_date(iso: str) -> str:
 
 def row_words(school: str, row: dict) -> str:
     """A row as a ruling names it: 'Wabash’s row for Jan 6, 1944 (DePauw 69, Wabash 49)', or for a tie
-    '... (Tie 7–7)' (facts.TIE_FORMAT, like every result on the site). A row dated on a placeholder day says only
-    its year, because the page lists no real date."""
-    month_day = tuple(int(x) for x in row["date"].split("-")[1:])
-    when = row["date"][:4] if month_day in merge.PLACEHOLDER_DAYS else fmt_date(row["date"])
+    '... (Tie 7–7)' (facts.TIE_FORMAT, like every result on the site). A row dated on a placeholder says only its
+    year, because the page lists no real date."""
+    when = row["date"][:4] if merge.is_placeholder(row) else fmt_date(row["date"])
     d, w = row["score"]
     if d is None:
         score = "no score listed"
