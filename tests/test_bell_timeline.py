@@ -109,7 +109,7 @@ MADE_UP = [g(1931, "W"), g(1932, "T", 0, 0), g(1933, "W"), g(1934, "L"), g(1935,
 def test_there_is_one_entry_per_season_from_1932_and_games_before_it_are_not_bell_games():
     seasons = facts.bell_seasons(MADE_UP)
     assert [s["year"] for s in seasons] == list(range(1932, 1939))
-    assert all(int(game["date"][:4]) >= facts.BELL_START for s in seasons for game in s["games"])
+    assert all(s["game"] is None or int(s["game"]["date"][:4]) == s["year"] for s in seasons)
     assert facts.bell_seasons([]) == [] and facts.bell_seasons([g(1920, "W"), g(1931, "L")]) == []
 
 
@@ -129,7 +129,7 @@ def test_a_tie_leaves_the_bell_with_the_holder_and_counts_toward_the_hold():
 def test_a_season_with_no_game_leaves_the_bell_where_it_was():
     seasons = {s["year"]: s for s in facts.bell_seasons(MADE_UP)}
     gap = seasons[1937]
-    assert (gap["status"], gap["game"], gap["result"], gap["games"]) == (facts.NO_GAME, None, None, [])
+    assert (gap["status"], gap["game"], gap["result"], gap["others"]) == (facts.NO_GAME, None, None, [])
     assert (gap["holder"], gap["changed"], gap["since"]) == (W, False, 1934)
     assert all(s["status"] == facts.PLAYED for y, s in seasons.items() if y != 1937)
 
@@ -186,9 +186,69 @@ def test_the_standings_are_read_from_the_seasons(games):
     b, seasons = facts.bell(games), facts.bell_seasons(games)
     last = seasons[-1]
     assert (b["holder"], b["since"], b["held_games"]) == (last["holder"], last["since"], len(last["held"]))
-    assert b["games"] == sum(len(s["games"]) for s in seasons)
+    assert b["games"] == sum(1 for s in seasons if s["game"])
     assert b["held_wins"] + b["held_ties"] == b["held_games"]
     assert b["held_ties"] == sum(1 for game in last["held"] if game["result"] == "T")
+
+
+# ---- a second game in a season does not count for the Bell (the maintainer's decision) ---------------------------
+
+def rematch(date, result, d=14, w=21):
+    """A later meeting of the season (the playoffs): the season field is the year the season began, as on the pages."""
+    season = int(date[:4]) - (date[5:7] <= "02")
+    return {**g(season, result, d, w), "date": date}
+
+
+SEASONS = [g(2024, "L"), g(2025, "W"), g(2026, "W", 16, 10)]
+
+
+@pytest.mark.parametrize("date", ["2026-11-28", "2026-12-19", "2027-01-03"])           # the playoffs can end in January
+@pytest.mark.parametrize("result", ["W", "L", "T"])
+def test_a_second_game_in_a_season_changes_nothing_about_the_bell(date, result):
+    again = rematch(date, result)
+    for games in ([*SEASONS, again], [again, *SEASONS]):                                # whatever order they come in
+        assert facts.bell(games) == facts.bell(SEASONS)
+        seasons = facts.bell_seasons(games)
+        assert [{**s, "others": []} for s in seasons] == facts.bell_seasons(SEASONS)
+        assert [s["others"] for s in seasons if s["others"]] == [[again]] and seasons[-1]["others"] == [again]
+        assert facts.bell_summary(seasons) == facts.bell_summary(facts.bell_seasons(SEASONS))
+        assert heists.bell_game(games, 2026) == SEASONS[-1]                             # a heist card's game too
+
+
+def test_the_next_seasons_game_counts_again_and_a_january_game_is_not_it():
+    games = [*SEASONS, rematch("2027-01-03", "L"), g(2027, "L")]
+    last = facts.bell_seasons(games)[-1]
+    assert (last["year"], last["game"], last["holder"], last["others"]) == (2027, games[-1], W, [])
+    waiting = facts.bell_seasons(games[:-1], 2027)[-1]
+    assert (waiting["status"], waiting["holder"]) == (facts.NOT_YET, D)                 # January did not play 2027's game
+
+
+def test_which_football_game_is_the_bell_game():
+    day = lambda date, **kw: {"date": date, **kw}  # noqa: E731
+    assert facts.is_bell_game(day("2027-11-13"), []) and facts.is_bell_game(day("2027-11-13"), [day("2027-11-13")])
+    assert facts.is_bell_game(day("2027-11-13"), [day("2027-01-03"), day("2026-11-14"), day("2027-11-27")])
+    assert not facts.is_bell_game(day("2027-11-27"), [day("2027-11-13")])
+    assert not facts.is_bell_game(day("2028-01-09"), [day("2027-11-13")])
+    assert not facts.is_bell_game(day("1931-11-14"), []) and facts.is_bell_game(day("1932-11-19"), [day("1931-11-14")])
+    assert not facts.is_bell_game(day("1932-01-02"), [])                                # the season of 1931
+    assert facts.football_season(day("1950-01-01", date_known=False)) == 1950           # a placeholder keeps its year
+
+
+def test_the_pages_mention_a_second_game_only_when_there_was_one():
+    data, now = with_football_game(frozen(), game_2026("W", 16, 10)), eastern(2027, 1, 5)
+    before = bell_page(data, now)
+    assert "again" not in before.select_one(".bt-notes").get_text()
+    assert "met again" not in " ".join(belltimeline.rules_lines(facts.bell_seasons(data["sports"]["football"]["games"]), 1996, "x/"))
+    again = with_football_game(data, rematch("2026-11-28", "L"))
+    page = bell_page(again, now)
+    line = "2026: the teams met again on Nov 28, 2026. Only the first game of a season counts for the Bell."
+    assert [li.get_text() for li in page.select(".bt-notes li")] == [li.get_text() for li in before.select(".bt-notes li")] + [line]
+    rules = soup(render.curly_html("".join(belltimeline.rules_lines(
+        facts.bell_seasons(again["sports"]["football"]["games"]), 1996, "x/"))))
+    assert line in [li.get_text() for li in rules.select("li")]
+    assert {y: said(td) for y, td in cells(page).items()} == {y: said(td) for y, td in cells(before).items()}
+    assert bell_lines(again, now) == bell_lines(data, now)                              # home strip, card and page
+    check_agreement(again, now)
 
 
 def test_the_live_data_obeys_the_same_rules():

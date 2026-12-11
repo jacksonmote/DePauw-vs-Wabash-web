@@ -18,6 +18,12 @@ def games(depauw, wabash, ties=0, first_year=2000):
             for i, r in enumerate(results)]
 
 
+def bell_games(depauw, wabash, ties=0):
+    """That many Bell games, one a season from 1932 on (only a season's first game counts for the Bell)."""
+    results = games(depauw, wabash, ties)
+    return [{**g, "date": f"{1932 + i}-11-15"} for i, g in enumerate(results)]
+
+
 def sports(spec):
     """spec: (key, name, depauw wins, wabash wins, ties) in page order -> sports dict as render reads it."""
     return {key: sport(key, name, games(d, w, t)) for key, name, d, w, t in spec}
@@ -26,7 +32,7 @@ def sports(spec):
 def football_with_bell(pre_1932_depauw, pre_1932_wabash, bell_depauw, bell_wabash, bell_ties=0):
     """A football record: some games before the Bell era (1932 on) and the Bell-era record asked for."""
     early = games(pre_1932_depauw, pre_1932_wabash, first_year=1890)
-    bell = games(bell_depauw, bell_wabash, bell_ties, first_year=1932)
+    bell = bell_games(bell_depauw, bell_wabash, bell_ties)
     return sport("football", "Football", early + bell)
 
 
@@ -38,7 +44,7 @@ CURRENT = [("football", "Football", 59, 63, 9), ("mens-basketball", "Men's Baske
 def current_sports():
     s = sports(CURRENT)
     # the Bell era (1932 on) through the 2025 season: Wabash 44, DePauw 43, 6 ties; the earlier games make the all-time record
-    s["football"] = sport("football", "Football", games(16, 19, 3, first_year=1890) + games(43, 44, 6, first_year=1932))
+    s["football"] = sport("football", "Football", games(16, 19, 3, first_year=1890) + bell_games(43, 44, 6))
     assert (s["football"]["record"]["depauw_wins"], s["football"]["record"]["wabash_wins"]) == (59, 63)
     return s
 

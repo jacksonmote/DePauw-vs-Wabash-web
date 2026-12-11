@@ -153,6 +153,102 @@ def test_the_gate_stops_when_it_cannot_read_sources_json(tmp_path, monkeypatch, 
     assert code == 1 and out.read_text() == "run=false\nscope=\n" and "could not read" in capsys.readouterr().err
 
 
+# ---- the watcher's sport keys: the same check (a follow-up to PR #105) ------------------------------------------ #
+
+def hostile_day(tmp_path, monkeypatch, now):
+    """A game day whose data files also hold sport keys sources.json does not name, each with a game today."""
+    keys = ("football", *HOSTILE)
+    up, series = tmp_path / "upcoming.json", tmp_path / "series.json"
+    up.write_text(json.dumps({"schema_version": 1, "sports": {k: {"schedule_url": "x", "games": [sched()]} for k in keys}}))
+    series.write_text(json.dumps({"sports": {k: {"name": k, "games": [played("2025-11-15")]} for k in keys}}))
+    monkeypatch.setattr(gameday, "UPCOMING", up)
+    monkeypatch.setattr(gameday, "SERIES", series)
+    monkeypatch.setattr(watcher, "now_utc", lambda: watcher.parse_now(now))
+
+
+def no_hostile_key(text):
+    """None of the keys as the data holds them; repr() of the one with a line break is a different text."""
+    assert not any(k in text for k in HOSTILE), text
+
+
+def test_the_watcher_loads_only_known_sports_and_names_the_rest_on_one_line(tmp_path, monkeypatch, capsys):
+    hostile_day(tmp_path, monkeypatch, "2026-11-14T14:00")
+    _, sports = watcher.load(fetch=False)
+    assert list(sports) == ["football"]
+    printed = capsys.readouterr()
+    [line] = printed.err.splitlines()
+    assert printed.out == "" and line.startswith("watcher: left out sport keys in series.json")
+    assert all(repr(k) in line for k in HOSTILE)
+
+
+def test_no_unknown_key_reaches_the_watchers_log_summary_or_relay(tmp_path, monkeypatch, capsys):
+    """A whole dry run, from an open window to the relay: the log, the summary and the hand-over name football only."""
+    hostile_day(tmp_path, monkeypatch, "2026-11-14T14:00")
+    out, page = tmp_path.parent / f"{tmp_path.name}-out.txt", tmp_path.parent / f"{tmp_path.name}-summary.md"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(out))
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(page))
+    args = ["--no-fetch", "--dry-run", "--now", "2026-11-14T14:00"]
+    assert watcher.main(["gate", *args]) == 0 and out.read_text() == "watch=true\n"
+    assert watcher.main(["watch", *args]) == 0
+    log = capsys.readouterr().out
+    assert "marked as a relay, handing over football:2026-11-14\n" in log
+    assert "- Games watched: football 2026-11-14\n" in page.read_text(encoding="utf-8")
+    no_hostile_key(log)
+    no_hostile_key(page.read_text(encoding="utf-8"))
+
+
+def test_a_relay_handed_an_unknown_key_drops_it_and_still_gives_the_other_game_its_final(tmp_path, monkeypatch, capsys):
+    hostile_day(tmp_path, monkeypatch, "2026-11-14T17:00")
+    data = json.loads(gameday.SERIES.read_text())
+    data["sports"]["football"]["games"].append(played("2026-11-14"))                    # the result is in
+    gameday.SERIES.write_text(json.dumps(data))
+    handed = "curling:2026-11-14,football:2026-11-14,::warning::x:2026-11-14"
+    with pytest.raises(ValueError):
+        watcher.decode_watched(handed)                                                  # a key cannot hold a colon
+    handed = "curling:2026-11-14,football:2026-11-14,baseball --allow-shrink:2026-11-14"
+    assert watcher.decode_watched(handed) == {("football", "2026-11-14")}
+    err = capsys.readouterr().err
+    assert err == ("watcher: left out sport keys in the relay's watched games that scraper/sources.json does not name: "
+                   "'baseball --allow-shrink', 'curling'\n")
+    started = []
+    monkeypatch.setattr(watcher, "dispatch", lambda repo, token, flow, inputs: started.append(flow))
+    assert watcher.main(["watch", "--no-fetch", "--relay", "--watched", handed]) == 0
+    assert started == ["update-and-deploy.yml"]
+    assert "Final updates for: football 2026-11-14\n" in capsys.readouterr().out
+
+
+def test_every_sport_in_sources_json_round_trips_through_the_relay_input(capsys):
+    names = [s["key"] for s in json.loads((ROOT / "scraper" / "sources.json").read_text(encoding="utf-8"))["sports"]]
+    games = {(k, "2026-11-14") for k in names}
+    assert watcher.decode_watched(watcher.encode_watched(games)) == games and capsys.readouterr().err == ""
+
+
+def test_the_watcher_never_goes_on_without_sources_json(tmp_path, monkeypatch):
+    """In the loop it counts as a failed read: tried again, then the run stops red. Nothing is started unchecked."""
+    hostile_day(tmp_path, monkeypatch, "2026-11-14T14:00")
+    real = gameday.known_sports
+    monkeypatch.setattr(gameday, "known_sports", lambda sports: real(sports, tmp_path / "missing.json"))
+    with pytest.raises(OSError):
+        watcher.load(fetch=False)
+    started = []
+    out = watcher.run(watcher.now_utc, lambda s: None, lambda: watcher.load(False), lambda: started.append(1),
+                      lambda owed: started.append(2), log=lambda line: None)
+    assert out.failed is True and started == []
+
+
+@pytest.mark.parametrize("text", [None, "{"])
+def test_a_relay_that_cannot_read_sources_json_says_so_and_fails(tmp_path, monkeypatch, capsys, text):
+    """The message names the file, never the hand-over, which was fine."""
+    hostile_day(tmp_path, monkeypatch, "2026-11-14T14:00")
+    sources, real = tmp_path / "sources.json", gameday.known_sports
+    if text:
+        sources.write_text(text)
+    monkeypatch.setattr(gameday, "known_sports", lambda sports: real(sports, sources))
+    assert watcher.main(["gate", "--no-fetch", "--relay", "--watched", "football:2026-11-14"]) == 1
+    err = capsys.readouterr().err
+    assert "cannot read scraper/sources.json" in err and "--watched" not in err
+
+
 def scrape_step() -> dict:
     return next(s for s in flows()["update-and-deploy.yml"]["jobs"]["build"]["steps"] if s.get("name") == "Scrape")
 

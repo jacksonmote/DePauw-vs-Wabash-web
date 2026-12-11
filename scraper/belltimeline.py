@@ -163,7 +163,8 @@ def legend_html(seasons: list, heists_data: dict | None) -> str:
 def notes(seasons: list, overtime_start: int, where: str = "the grid") -> list:
     """[(label, sentence)] for what the grid cannot say by itself, each worked out from the seasons: the first
     game when it was a tie nobody could keep the Bell after, the tie rule (with the early rule the source also
-    gives, and the first tie it could have applied to), and every year without a game. `where` names what follows
+    gives, and the first tie it could have applied to), every year without a game, and every season in which the
+    teams met again after the Bell game (none so far, so the pages say nothing about it). `where` names what follows
     the rule: "the grid" under the grid, "the site" on the how-it-works page."""
     out = []
     opener = seasons[0]
@@ -187,6 +188,9 @@ def notes(seasons: list, overtime_start: int, where: str = "the grid") -> list:
             out.append((str(s["year"]), "no game was played" + (
                 f", so {s['holder']} kept the Bell and the season counts as one {s['holder']} ended with it."
                 if s["holder"] else ".")))
+        if s["others"]:
+            again = " and ".join(heists.fmt_date(g["date"]) for g in s["others"])
+            out.append((str(s["year"]), f"the teams met again on {again}. Only the first game of a season counts for the Bell."))
     return out
 
 

@@ -35,7 +35,8 @@ The loop, one pass every CADENCE (sooner when the window opens): fetch the data 
 and after RELAY_AFTER in the job, while a window is open or still to open, start a fresh watcher run marked
 as a relay, then stop: jobs on GitHub's runners may last 6 hours at most. The relay is handed the games still
 owed a final update (`--watched sport:date,...`), so a relay that starts after the last window closed still
-starts that final update.
+starts that final update. Only sports scraper/sources.json names are watched or handed over (gameday.known_sports):
+any other key in the data or in `--watched` is named in the log and left out.
 
 `--test-dispatch` (a hand-started run with the test_dispatch input) skips the gate's game check and starts one
 "Update data and deploy site" run on main with gameday=true, then stops: proof that the dispatch works, on any
@@ -138,8 +139,17 @@ def encode_watched(games: set) -> str:
     return ",".join(f"{k}:{d}" for k, d in sorted(games))
 
 
+def left_out(where: str, keys: list) -> None:
+    """Name the sport keys scraper/sources.json does not (gameday.known_sports) on one line, quoted with repr()."""
+    if keys:
+        print(f"watcher: left out sport keys in {where} that scraper/sources.json does not name: "
+              + ", ".join(repr(k) for k in keys), file=sys.stderr)
+
+
 def decode_watched(text: str) -> set:
-    """The relay input back into (sport key, date) pairs; a malformed one raises ValueError."""
+    """The relay input back into (sport key, date) pairs; a malformed one raises ValueError. A sport key that
+    scraper/sources.json does not name is left out and logged, never a reason to end the relay: the games it was
+    handed for the other sports still get their final update."""
     out = set()
     for item in (text or "").split(","):
         item = item.strip()
@@ -150,7 +160,9 @@ def decode_watched(text: str) -> set:
             raise ValueError(item)
         dt.date.fromisoformat(date)
         out.add((key, date))
-    return out
+    known, unknown = gameday.known_sports({key: None for key, _ in sorted(out)})
+    left_out("the relay's watched games", unknown)
+    return {(key, date) for key, date in out if key in known}
 
 
 @dataclass
@@ -350,10 +362,16 @@ def now_utc() -> dt.datetime:
 
 
 def load(fetch: bool):
+    """(upcoming, sports) from the data branch, with only the sports scraper/sources.json names, as in the update
+    gate: no other key from the data reaches the log, the run summary or the relay's input. Raises when a file
+    cannot be read, sources.json included; the loop tries again and gives up, red, after MAX_FAILURES in a row."""
     if fetch:
         import databranch
         databranch.fetch(remote="origin")
-    return gameday.load_inputs(gameday.UPCOMING, gameday.SERIES)
+    upcoming, sports = gameday.load_inputs(gameday.UPCOMING, gameday.SERIES)
+    sports, unknown = gameday.known_sports(sports)
+    left_out("series.json", unknown)
+    return upcoming, sports
 
 
 def output(**values) -> None:
@@ -423,6 +441,9 @@ def main(argv=None) -> int:
         return 2
     try:
         handed_over = decode_watched(args.watched) if args.relay else set()
+    except (OSError, json.JSONDecodeError) as exc:      # scraper/sources.json, not the input: without it nothing can be checked
+        print(f"watcher: cannot read scraper/sources.json: {exc}", file=sys.stderr)
+        return 1
     except ValueError:
         print(f"--watched must be sport:YYYY-MM-DD, comma-separated: {args.watched!r}", file=sys.stderr)
         return 2

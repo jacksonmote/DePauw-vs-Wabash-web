@@ -25,6 +25,23 @@ BELL_WINNERS = {"W": "DePauw", "L": "Wabash"}      # a game's result, from DePau
 PLAYED, NO_GAME, NOT_YET = "played", "no game", "not yet played"
 
 
+def football_season(g: dict) -> int:
+    """The season of a football game, played or scheduled: its year, except that a game in January or February (the
+    end of the playoffs) belongs to the season before. A date that is only a placeholder keeps its own year."""
+    year, month = (int(part) for part in g["date"].split("-")[:2])
+    return year - 1 if month <= 2 and g.get("date_known", True) else year
+
+
+def is_bell_game(game: dict, football: list) -> bool:
+    """Is this football game, played or scheduled, the season's Monon Bell game? From BELL_START on, only the first
+    game of a season is (the maintainer's decision): when the teams meet again, in the playoffs say, that
+    game does not count for the Bell. `football` holds the other games, played or scheduled; a postponed one is not
+    among them. It has never happened so far. The rule is automatic because no ruling could be written in time: a
+    ruling has to find its game on a school's page, so it cannot exist until the game has been played."""
+    season = football_season(game)
+    return season >= BELL_START and not any(football_season(g) == season and g["date"] < game["date"] for g in football)
+
+
 def bell_seasons(games: list, this_year: int | None = None) -> list:
     """The Monon Bell, season by season: the one place that works out who holds it. Everything the site says about
     the Bell (the home page's strip and the football card's block through `bell`, the year-by-year page through
@@ -33,11 +50,12 @@ def bell_seasons(games: list, this_year: int | None = None) -> list:
     One entry per season from BELL_START through the year of the newest Bell game, or through `this_year` (the
     Eastern year of the build) when that is later, oldest first:
 
-      year      the season (a football season is one calendar year)
+      year      the season (football_season: a playoff game in January belongs to the year before)
       status    PLAYED; NO_GAME for a past year without a game (the Bell stays where it was); NOT_YET for
                 `this_year` while it has no result
-      games     that year's games, oldest first (one, or none); `game` is the last of them and `result` its
-                result ("W" a DePauw win, "L" a Wabash win, "T" a tie), both None without a game
+      game      that season's Bell game (its first game, see is_bell_game) and `result` its result ("W" a DePauw
+                win, "L" a Wabash win, "T" a tie), both None without a game
+      others    the season's later games, oldest first (none so far): they count for nothing here
       holder    "DePauw", "Wabash" or None: who had the Bell once the season was over. The winner takes it, a tie
                 leaves it where it was, and nobody has it until a game has been won (the first Bell game was a tie)
       changed   True when the Bell went from one school to the other that season (the first win of all is not a
@@ -46,23 +64,27 @@ def bell_seasons(games: list, this_year: int | None = None) -> list:
       held      the games of that hold so far, from that win on: the holder's wins, and the ties that left it there
 
     A game with no usable date would be placed by its placeholder year; no Bell game has one."""
-    by_year: dict = {}
-    for g in sorted((g for g in games if int(g["date"][:4]) >= BELL_START), key=lambda g: g["date"]):
-        by_year.setdefault(int(g["date"][:4]), []).append(g)
-    if not by_year:
+    bell_games, others = {}, {}
+    for g in sorted((g for g in games if football_season(g) >= BELL_START), key=lambda g: g["date"]):
+        year = football_season(g)
+        if year not in bell_games and is_bell_game(g, games):
+            bell_games[year] = g
+        else:
+            others.setdefault(year, []).append(g)
+    if not bell_games:
         return []
     out, holder, since, held = [], None, None, []
-    for year in range(BELL_START, max(max(by_year), this_year or 0) + 1):
-        before, played = holder, by_year.get(year, [])
-        for g in played:
-            winner = BELL_WINNERS.get(g["result"])
+    for year in range(BELL_START, max(max(bell_games), this_year or 0) + 1):
+        before, game = holder, bell_games.get(year)
+        if game:
+            winner = BELL_WINNERS.get(game["result"])
             if winner and winner != holder:
                 holder, since, held = winner, year, []
             if holder:
-                held = held + [g]
-        out.append({"year": year, "games": played, "game": played[-1] if played else None,
-                    "result": played[-1]["result"] if played else None,
-                    "status": PLAYED if played else NOT_YET if year == this_year else NO_GAME,
+                held = held + [game]
+        out.append({"year": year, "game": game, "others": others.get(year, []),
+                    "result": game["result"] if game else None,
+                    "status": PLAYED if game else NOT_YET if year == this_year else NO_GAME,
                     "holder": holder, "changed": before is not None and holder != before,
                     "since": since, "held": held})
     return out
@@ -79,7 +101,7 @@ def bell(games: list) -> dict | None:
     seasons = bell_seasons(games)
     if not seasons:
         return None
-    played = [g for s in seasons for g in s["games"]]
+    played = [s["game"] for s in seasons if s["game"]]
     last = seasons[-1]
     ties = sum(1 for g in last["held"] if g["result"] == "T")
     return {
