@@ -41,20 +41,20 @@
           "time": "12:00 PM",
           "time_note": null,
           "location": "away",
-          "site": "Goodrich Ballpark, Crawfordsville, IN",
+          "site": "Crawfordsville, Ind.",
           "status": "scheduled",
           "doubleheader": true,
-          "source": "wabash"
+          "source": "both"
         },
         {
           "date": "2027-04-28",
           "time": "3:30 PM",
-          "time_note": null,
+          "time_note": "Following Game 1",
           "location": "away",
-          "site": "Goodrich Ballpark, Crawfordsville, IN",
+          "site": "Crawfordsville, Ind.",
           "status": "scheduled",
           "doubleheader": true,
-          "source": "wabash"
+          "source": "both"
         }
       ]
     },
@@ -69,13 +69,13 @@
       "games": [
         {
           "date": "2027-04-10",
-          "time": null,
+          "time": "1:00 PM",
           "time_note": null,
           "location": "home",
-          "site": "Greencastle, IN",
+          "site": "Reavis Stadium, Greencastle, Ind.",
           "status": "scheduled",
           "doubleheader": false,
-          "source": "wabash"
+          "source": "both"
         }
       ]
     },
