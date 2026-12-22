@@ -680,9 +680,16 @@ def test_each_ruled_game_says_so_in_its_row_with_what_the_page_lists_and_the_sou
     assert "Wabash’s record (DePauw-Wabash)" not in swim                         # no longer shown as a dispute
     assert ("Wabash’s side was not yet a varsity team; soccer became a varsity sport at Wabash in 1967, so Wabash’s "
             "record does not list this game. Wabash’s yearbook gives the score as 3-1.") in row_text(page, "Oct 29, 1966")
-    for date in ("Jan 5, 1934", "Feb 12, 1934"):
-        assert ("Score not recorded; the result counts in the record but not in the point totals. No source other than "
-                "Wabash’s page has been found for this meet.") in row_text(page, date)
+    unscored = "W DePauw won · score not recorded"                                 # a note ruling fills in no score
+    jan, feb = row_text(page, "Jan 5, 1934"), row_text(page, "Feb 12, 1934")
+    assert unscored in jan and unscored in feb
+    assert ("Score not recorded; the result counts in the record but not in the point totals. A newspaper report gives "
+            "the score as DePauw 57, Wabash 27. Source: The Indianapolis Times, Jan 6, 1934, p. 10 (Library of "
+            "Congress).") in jan
+    assert ("Score not recorded; the result counts in the record but not in the point totals. No report of this meet "
+            "has been found. Both schools had swimming teams that month: Northwestern beat DePauw’s and Butler beat "
+            "Wabash’s. Sources: The Indianapolis Times, Feb 12, 1934, p. 13 (Library of Congress); The Indianapolis "
+            "Times, Feb 16, 1934, p. 24 (Library of Congress).") in feb
     assert ("Tie 7–7 Wabash record only Only Wabash’s record lists this game. DePauw’s record lists only the "
             "day’s other game (DePauw 10, Wabash 7), dated Mar 18. No account from 1981 has been found."
             ) in row_text(page, "Mar 17, 1981")
@@ -722,7 +729,8 @@ def test_the_how_it_works_page_lists_every_row_set_aside_with_its_reason_and_sou
                     assert f'<a href="{html.escape(s["url"], quote=True)}">{html.escape(s["label"], quote=True)}</a>' in page
     assert "Wabash’s row for 1888 (DePauw 7, Wabash 6): May 19, 1888, at Wabash (Crawfordsville, Ind.)." in text
     assert "DePauw’s row for Nov 20, 1915 (DePauw 0, Wabash 34): at a neutral site (Indianapolis, Ind.)." in text
-    assert "Wabash’s row for Jan 5, 1934 (no score listed): “No source other than Wabash’s page" in text
+    assert "Wabash’s row for Jan 5, 1934 (no score listed): “A newspaper report gives the score as DePauw 57, Wabash 27.”" in text
+    assert "Wabash’s row for Feb 12, 1934 (no score listed): “No report of this meet has been found." in text
     assert "Wabash’s row for Mar 17, 1981 (Tie 7–7): “Only Wabash’s record lists this game." in text   # TIE_FORMAT
     aside_at, rest_at = page.index('id="rows-set-aside"'), page.index('<details class="rulings">')
     assert aside_at < rest_at < page.index("How often it updates")              # the rows set aside are in the open

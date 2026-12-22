@@ -236,7 +236,8 @@ Four more kinds rest on a source outside the two history pages. Three name one r
 ],
 "note": [
   {"school": "wabash", "row": {"date": "1934-01-05", "score": null},
-   "note": "No source other than Wabash’s page has been found ...", "reason": "...", "sources": []}
+   "note": "A newspaper report gives the score as ...", "reason": "...",
+   "sources": [{"label": "...", "url": "https://..."}]}
 ],
 "score": [
   {"depauw": {"date": "2011-11-09", "score": "205-80"}, "wabash": {"date": "2011-11-09", "score": "205-89"},
@@ -767,7 +768,7 @@ Only meets where DePauw's team swims Wabash's team head to head count toward the
 - **Meets with no score.** Wabash's page lists two 1934 meets as `L -` with "No Score Listed (Wabash Loss)". They count as DePauw wins, show "DePauw won · score not recorded", and add nothing to point totals, biggest-win, close-meet or highest-scoring facts.
 - **The March 2021 three-day meet.** Wabash lists Mar 19 (59-32), Mar 20 (163-76) and Mar 21 (231-120) as three wins; DePauw lists one meet on Mar 21 (120-231). Wabash's own recaps describe the first two as the running score after each day of one meet, so a `session_of` ruling sets them aside, and the meet counts once, not three times.
 - **A score written the wrong way around.** Wabash's Nov 12, 2008 row reads `L 153 - 141` (Wabash lost, yet the first score is bigger). The letter is trusted, and the meet matches DePauw's 153-141 without being called a dispute. The same check is applied to every sport; it also found 11 old Wabash-only rows in baseball and tennis, whose displayed scores were corrected through the review hold (3 baseball, 8 tennis: no record changed, only the displayed scores and the point totals).
-- **The merged series.** 9 meets listed by Wabash only (Nov 3, 2006, the meets from 1927 to 1937 and Feb 1, 1995), 2 disputed scores (Jan 27, 1999: 109-135 against 108-135; Jan 25, 2008: 150-141 against 159-141; neither changes a winner), the Nov 9, 2011 meet counted as 205-89 by a `score` ruling (DePauw's history page lists 205-80, its own recap 205-89), the two 1934 meets kept with a note that no source other than Wabash's page has been found for them, and the 1998 meet (DePauw Feb 4, Wabash Feb 1) pinned by a `same_game` ruling. The card shows the current record.
+- **The merged series.** 9 meets listed by Wabash only (Nov 3, 2006, the meets from 1927 to 1937 and Feb 1, 1995), 2 disputed scores (Jan 27, 1999: 109-135 against 108-135; Jan 25, 2008: 150-141 against 159-141; neither changes a winner), the Nov 9, 2011 meet counted as 205-89 by a `score` ruling (DePauw's history page lists 205-80, its own recap 205-89), the two 1934 meets kept as Wabash's page lists them, each with a `note` ruling (Jan 5: a newspaper report of the next day gives the score, DePauw 57, Wabash 27, which the note quotes while the row still counts no score, because no ruling fills in a missing score; Feb 12: no report of the meet has been found, and the note says so and cites the newspaper pages that show both schools had swimming teams that month), and the 1998 meet (DePauw Feb 4, Wabash Feb 1) pinned by a `same_game` ruling. The card shows the current record.
 
 ## Data format
 
