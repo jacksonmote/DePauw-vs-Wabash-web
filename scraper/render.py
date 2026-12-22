@@ -61,6 +61,7 @@ import merge
 import places
 import privacy
 import review
+import sportpage
 import alumni as alumni_page
 import funfacts
 import heists as heists_page
@@ -753,10 +754,11 @@ def fun_facts(key: str, s: dict) -> list:
     return out
 
 
-def bell_heist_fact() -> str:
-    """The football card's last Fun facts bullet: a short blurb and the link to the heist history page."""
+def bell_heist_fact(prefix: str = "") -> str:
+    """The football card's last Fun facts bullet: a short blurb and the link to the heist history page. `prefix`
+    is the way from the card's page back to the site root ("" on the home page)."""
     return ('<li><span class="fun-label">Bell heists:</span> Students from both schools have tried to steal the '
-            f'Bell for decades. <a href="{esc(HEIST_PATH)}">The Bell’s heist history</a></li>')
+            f'Bell for decades. <a href="{esc(prefix + HEIST_PATH)}">The Bell’s heist history</a></li>')
 
 
 def fun_facts_html(items: list, extra_items: tuple = ()) -> str:
@@ -929,13 +931,14 @@ def decade_summary(decade: int | None, games: list, words: tuple = ("game", "gam
 
 
 def games_table(key: str, games: list, words: tuple = ("game", "games"), merged: bool = False,
-                name: str | None = None) -> str:
+                name: str | None = None, opened: bool = False) -> str:
     """One card's every-game list: the games grouped by decade (facts.by_decade), newest decade first and newest
     game first inside it, each decade a native <details> holding its own table. The newest decade is open and the
     rest are closed; games with no recorded date are one last group, closed, and the hint above the list then
     says they are in no decade's count (UNDATED_HINT). Nothing here needs a script. `name` is the sport's name
     for each table's hidden caption ("men's basketball"); without it the caption falls back to the key with its
-    hyphens removed."""
+    hyphens removed. `opened` starts the outer disclosure ("All 132 games") open instead of closed; it changes
+    nothing else, and the decades inside are open and closed as above either way."""
     captioned = sport_label(name) if name else key.replace("-", " ")
     groups = facts.by_decade(games)
     columns = "".join(f'<th scope="col">{c}</th>' for c in GAME_COLUMNS)
@@ -956,7 +959,7 @@ def games_table(key: str, games: list, words: tuple = ("game", "games"), merged:
     letters = join_and([f"{letter} ({word})" for letter, word in RESULT_LETTERS.items()])
     undated = f" {esc(words[1].capitalize())} {UNDATED_HINT}" if groups and groups[-1][0] is None else ""
     return (
-        f'<details class="games">\n<summary>All {count_noun(len(games), words)}</summary>\n'
+        f'<details class="games"{" open" if opened else ""}>\n<summary>All {count_noun(len(games), words)}</summary>\n'
         f'{series_html(facts.season_series(games))}'
         # the letters show only in the phone layout, and so does the part of the hint that explains them
         f'<p class="hint">Newest first, by decade. Home and away<span class="wl">, {letters}</span> are from '
@@ -978,9 +981,10 @@ def bell_record_text(b: dict) -> str:
             + (f' · {esc(plural(b["ties"], "tie"))}' if b["ties"] else ""))
 
 
-def bell_block(games: list) -> str:
+def bell_block(games: list, prefix: str = "") -> str:
     """The Monon Bell section of the football card: holder, Bell-era record and short history. The last and
-    next games are the football card's own "Most recent" and "Next meeting" stats."""
+    next games are the football card's own "Most recent" and "Next meeting" stats. `prefix` is the way from the
+    card's page back to the site root ("" on the home page), for the Bell icon and its link."""
     b = facts.bell(games)
     if b is None:
         return ""
@@ -996,8 +1000,8 @@ def bell_block(games: list) -> str:
         *rows,
         f'<dl class="facts bell-facts">\n<div><dt>Bell record since {facts.BELL_START}</dt><dd>{record}</dd></div>\n</dl>',
         f'<p class="bell-history">{esc(BELL_HISTORY)} <a href="{esc(BELL_URL)}">Read more on Wikipedia</a></p>',
-        '<a class="bell-heist-link" href="bell-heist/" aria-label="A little Bell business">'
-        '<img src="easter-bell.svg" width="28" height="28" alt=""></a>',
+        f'<a class="bell-heist-link" href="{esc(prefix)}bell-heist/" aria-label="A little Bell business">'
+        f'<img src="{esc(prefix)}easter-bell.svg" width="28" height="28" alt=""></a>',
         '</section>',
     ])
 
@@ -1060,7 +1064,12 @@ def page_links(s: dict, up: dict | None) -> list:
     return [(label, u) for label, raw in pairs if raw and (u := safe_url(raw))]
 
 
-def card(key: str, s: dict, ahead: list, pending: list, up: dict | None, today: dt.date) -> str:
+def card(key: str, s: dict, ahead: list, pending: list, up: dict | None, today: dt.date, *,
+         prefix: str = "", opened: bool = False) -> str:
+    """One sport's card. `prefix` is the way from the card's page back to the site root ("" on the home page,
+    "../" one folder down): it goes in front of the card's links and images within the site (the Bell icon and
+    its link, the heist history) and of nothing else, so a link to a place on the same page (#football) or to
+    another site stays as it is. `opened` starts the game list's outer disclosure open (games_table)."""
     games = s["games"]               # stored oldest first; games with no usable date come first in their season
     rec = s["record"]
     code = s.get("current_streak")
@@ -1105,11 +1114,11 @@ def card(key: str, s: dict, ahead: list, pending: list, up: dict | None, today: 
         f'<div><h3 id="{k}-latest-h" class="eyebrow">Latest and next</h3>\n{dl(latest_rows)}</div>\n'
         f'<div><h3 id="{k}-series-h" class="eyebrow">The series</h3>\n{dl(series_rows)}</div>\n'
         '</div>\n'
-        f'{bell_block(games) if key == "football" else ""}\n'
+        f'{bell_block(games, prefix) if key == "football" else ""}\n'
         f'{chart.series_chart(key, s["name"], games, unit_many, words)}\n'
-        f'{fun_facts_html(fun_facts(key, s), (bell_heist_fact(),) if key == "football" and facts.bell(games) else ())}\n'
+        f'{fun_facts_html(fun_facts(key, s), (bell_heist_fact(prefix),) if key == "football" and facts.bell(games) else ())}\n'
         f'{source}\n'
-        f'{games_table(key, games, words, merged, s["name"])}\n</article>'
+        f'{games_table(key, games, words, merged, s["name"], opened)}\n</article>'
     )
 
 
@@ -1219,19 +1228,28 @@ def lead_label(rec: dict) -> str:
     return "DePauw leads" if rec["depauw_wins"] > rec["wabash_wins"] else "Wabash leads"
 
 
-def jump_list(sports: dict) -> str:
-    """"Jump to a sport": one link per sport with its record, a proportional bar and who leads. Each goes to that
-    sport's card (its id), so every existing #sport link still lands where it did."""
+def jump_rows(sports: dict, *, pages: bool = False, prefix: str = "") -> list:
+    """One <li> per sport: a link with the sport's name, its record, a proportional bar and who leads. Each goes
+    to that sport's card on the same page (its id, #football) or, with `pages`, to the sport's own page
+    (sportpage.path, after `prefix`, the way from this page back to the site root)."""
     rows = []
     for key, s in sports.items():
         r = s["record"]
         spoken = f'DePauw {r["depauw_wins"]}, Wabash {r["wabash_wins"]}' + (f', {plural(r["ties"], "tie")}' if r["ties"] else "")
+        href = prefix + sportpage.path(key) if pages else f"#{key}"
         rows.append(
-            f'<li><a class="jump" href="#{esc(key)}"><span class="jn">{esc(s["name"])}</span>'
+            f'<li><a class="jump" href="{esc(href)}"><span class="jn">{esc(s["name"])}</span>'
             f'<span class="jr" aria-hidden="true">{r["depauw_wins"]}–{r["wabash_wins"]}–{r["ties"]}</span>'
             f'<span class="sr-only">{esc(spoken)}</span>'
             f'{record_bar(r["depauw_wins"], r["ties"], r["wabash_wins"], "rbar-sm")}'
             f'<span class="jl">{esc(lead_label(r))}</span></a></li>')
+    return rows
+
+
+def jump_list(sports: dict) -> str:
+    """"Jump to a sport": one row per sport (jump_rows). Each goes to that sport's card (its id), so every existing
+    #sport link still lands where it did."""
+    rows = jump_rows(sports)
     return "\n".join(['<nav class="jumps" aria-labelledby="jump-h">', '<h2 id="jump-h">Jump to a sport</h2>',
                       '<p class="jump-hint">Records read DePauw–Wabash–ties.</p>',
                       '<ul class="jump-list">', *rows, '</ul>', '</nav>'])
@@ -1820,6 +1838,7 @@ def build(data_path: Path, out: Path, *, checked_at: str | None = None,
           endowment_path: Path | None = None, heists_path: Path | None = None,
           fun_facts_path: Path | None = None) -> None:
     data = load(data_path)
+    sportpage.check(data["sports"])     # a sport key that is a top-level name the site publishes stops the build
     fun_facts_data = funfacts.validate(funfacts.load_json(fun_facts_path or FUNFACTS_DATA))
     heists_data = heists_page.validate(heists_page.load_json(heists_path or HEISTS_DATA))
     # Validate all curated input and render every page before removing the previous output.
