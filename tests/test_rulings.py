@@ -533,8 +533,8 @@ def test_the_1915_football_game_is_a_neutral_site_game_by_ruling():
     assert min(x["date"] for x in r.games if x["location"] == "neutral") == "1915-11-20"
 
 
-def test_the_found_dates_move_34_games_out_of_the_undated_group_and_change_no_result():
-    found_dates = {"baseball": 31, "mens-tennis": 3}
+def test_the_found_dates_move_35_games_out_of_the_undated_group_and_change_no_result():
+    found_dates = {"baseball": 32, "mens-tennis": 3}
     for key, n in found_dates.items():
         d, w, r = committed(key)
         plain = merge.merge_sport(d, w, season_months=MONTHS[key],
@@ -559,7 +559,7 @@ FOUND = {
         ("1892-05-17", 16, 3, "home", HOME), ("1893-05-13", 0, 9, "away", AWAY), ("1894-05-26", 4, 7, "home", HOME),
         ("1895-05-18", 2, 39, "away", AWAY), ("1898-06-01", 19, 7, "home", HOME), ("1899-05-01", 17, 7, "home", HOME),
         ("1900-05-07", 10, 11, "home", HOME), ("1901-05-13", 3, 17, "away", AWAY), ("1907-04-26", 5, 7, "away", AWAY),
-        ("1910-04-28", 1, 2, "away", AWAY),
+        ("1909-06-03", 0, 3, "home", HOME), ("1910-04-28", 1, 2, "away", AWAY),
         ("1912-05-10", 4, 1, "neutral", None),            # the date only: no place was found, so Wabash's page's stays
         ("1913-04-22", 6, 3, "home", HOME), ("1913-05-19", 7, 1, "home", HOME), ("1915-05-07", 6, 3, "home", HOME),
         ("1915-05-14", 5, 6, "away", AWAY), ("1918-05-08", 9, 6, "away", AWAY), ("1919-04-11", 6, 1, "away", AWAY),
@@ -591,8 +591,8 @@ def test_the_pinned_table_holds_every_found_ruling():
     parsed = merge.load_overrides(OVERRIDES, sports=merge.sport_keys())
     assert {key: len(by_kind["found"]) for key, by_kind in parsed.items() if by_kind["found"]} == \
         {key: len(rows) for key, rows in FOUND.items()}
-    assert sum(len(rows) for rows in FOUND.values()) == 35
-    assert sum(1 for rows in FOUND.values() for row in rows if row[0] != "1915-11-20") == 34     # the found dates
+    assert sum(len(rows) for rows in FOUND.values()) == 36
+    assert sum(1 for rows in FOUND.values() for row in rows if row[0] != "1915-11-20") == 35     # the found dates
 
 
 def test_both_committed_tennis_repeats_still_have_their_other_copy():
@@ -660,7 +660,7 @@ def test_the_totals_with_the_committed_rulings(built):
     assert data["totals"] == {"depauw_wins": 536, "wabash_wins": 357, "ties": 20, "games_played": 913}
     src = {k: sum(s["sources"].get(k, 0) for s in data["sports"].values())
            for k in ("disputed", "dates_not_recorded", "rows_set_aside", "session_rows")}
-    assert src == {"disputed": 15, "dates_not_recorded": 118, "rows_set_aside": 4, "session_rows": 2}
+    assert src == {"disputed": 15, "dates_not_recorded": 117, "rows_set_aside": 4, "session_rows": 2}
 
 
 def test_each_ruled_game_says_so_in_its_row_with_what_the_page_lists_and_the_source(built):
@@ -680,9 +680,16 @@ def test_each_ruled_game_says_so_in_its_row_with_what_the_page_lists_and_the_sou
     assert "Wabash’s record (DePauw-Wabash)" not in swim                         # no longer shown as a dispute
     assert ("Wabash’s side was not yet a varsity team; soccer became a varsity sport at Wabash in 1967, so Wabash’s "
             "record does not list this game. Wabash’s yearbook gives the score as 3-1.") in row_text(page, "Oct 29, 1966")
-    for date in ("Jan 5, 1934", "Feb 12, 1934"):
-        assert ("Score not recorded; the result counts in the record but not in the point totals. No source other than "
-                "Wabash’s page has been found for this meet.") in row_text(page, date)
+    unscored = "W DePauw won · score not recorded"                                 # a note ruling fills in no score
+    jan, feb = row_text(page, "Jan 5, 1934"), row_text(page, "Feb 12, 1934")
+    assert unscored in jan and unscored in feb
+    assert ("Score not recorded; the result counts in the record but not in the point totals. A newspaper report gives "
+            "the score as DePauw 57, Wabash 27. Source: The Indianapolis Times, Jan 6, 1934, p. 10 (Library of "
+            "Congress).") in jan
+    assert ("Score not recorded; the result counts in the record but not in the point totals. No report of this meet "
+            "has been found. Both schools had swimming teams that month: Northwestern beat DePauw’s and Butler beat "
+            "Wabash’s. Sources: The Indianapolis Times, Feb 12, 1934, p. 13 (Library of Congress); The Indianapolis "
+            "Times, Feb 16, 1934, p. 24 (Library of Congress).") in feb
     assert ("Tie 7–7 Wabash record only Only Wabash’s record lists this game. DePauw’s record lists only the "
             "day’s other game (DePauw 10, Wabash 7), dated Mar 18. No account from 1981 has been found."
             ) in row_text(page, "Mar 17, 1981")
@@ -705,9 +712,9 @@ def test_the_how_it_works_page_lists_every_row_set_aside_with_its_reason_and_sou
     parsed = merge.load_overrides(OVERRIDES)
     counts = howitworks.ruling_counts(parsed)
     assert counts == {"same_game": 17, "different_games": 0, "session_of": 1, "set_aside": 4, "score": 1,
-                      "found": 35, "note": 5}
-    assert ("Rulings made so far: 63 (17 saying two entries are the same game, 1 saying several entries are days of "
-            "one meet, 4 setting a row aside, 1 choosing which score counts, 35 giving a date or a place found in "
+                      "found": 36, "note": 5}
+    assert ("Rulings made so far: 64 (17 saying two entries are the same game, 1 saying several entries are days of "
+            "one meet, 4 setting a row aside, 1 choosing which score counts, 36 giving a date or a place found in "
             "another source, 5 adding a note to a game)") in text
     assert "saying two entries are different games" not in text                 # a kind with no ruling is left out
     assert "Right now there are 4 such rows:" in text
@@ -722,7 +729,8 @@ def test_the_how_it_works_page_lists_every_row_set_aside_with_its_reason_and_sou
                     assert f'<a href="{html.escape(s["url"], quote=True)}">{html.escape(s["label"], quote=True)}</a>' in page
     assert "Wabash’s row for 1888 (DePauw 7, Wabash 6): May 19, 1888, at Wabash (Crawfordsville, Ind.)." in text
     assert "DePauw’s row for Nov 20, 1915 (DePauw 0, Wabash 34): at a neutral site (Indianapolis, Ind.)." in text
-    assert "Wabash’s row for Jan 5, 1934 (no score listed): “No source other than Wabash’s page" in text
+    assert "Wabash’s row for Jan 5, 1934 (no score listed): “A newspaper report gives the score as DePauw 57, Wabash 27.”" in text
+    assert "Wabash’s row for Feb 12, 1934 (no score listed): “No report of this meet has been found." in text
     assert "Wabash’s row for Mar 17, 1981 (Tie 7–7): “Only Wabash’s record lists this game." in text   # TIE_FORMAT
     aside_at, rest_at = page.index('id="rows-set-aside"'), page.index('<details class="rulings">')
     assert aside_at < rest_at < page.index("How often it updates")              # the rows set aside are in the open
@@ -740,12 +748,12 @@ def test_the_csv_download_carries_the_ruling_notes(built):
     swim = by[("Men's Swimming and Diving", "2011-11-09")]
     assert (swim["depauw_score"], swim["wabash_score"], swim["disputed"], swim["wabash_record_score"]) == ("205", "89", "no", "")
     assert swim["ruling_notes"].startswith("Score from a ruling; DePauw’s page lists 205-80 (DePauw-Wabash).")
-    assert sum(1 for r in rows if r["ruling_notes"]) == 40     # the 1893 game has a found ruling and a note: one row
-    assert sum(1 for r in rows if r["date_recorded"] == "no") == 118
+    assert sum(1 for r in rows if r["ruling_notes"]) == 41     # the 1893 game has a found ruling and a note: one row
+    assert sum(1 for r in rows if r["date_recorded"] == "no") == 117
 
 
 def test_a_found_date_changes_the_decade_groups_of_its_card(built):
-    # on the October pages: baseball's first game gets its day, so the card gains an 1880s group, and the 31 dated
+    # on the October pages: baseball's first game gets its day, so the card gains an 1880s group, and the 32 dated
     # games leave "Date not recorded"
     out, data = built
     page = (out / "index.html").read_text(encoding="utf-8")
@@ -756,7 +764,7 @@ def test_a_found_date_changes_the_decade_groups_of_its_card(built):
                               rules={**merge.load_overrides(OVERRIDES)["baseball"], "found": []})
     undated = {name: sum(1 for x in games if x.get("date_known") is False)
                for name, games in (("plain", plain.games), ("ruled", data["sports"]["baseball"]["games"]))}
-    assert undated == {"plain": 64, "ruled": 33} and undated["plain"] - undated["ruled"] == len(FOUND["baseball"])
+    assert undated == {"plain": 64, "ruled": 32} and undated["plain"] - undated["ruled"] == len(FOUND["baseball"])
     assert f"Date not recorded · {undated['ruled']} games · " in card
     assert "1880s" not in render.games_table("baseball", plain.games, merged=True)      # no such group without the ruling
     first = [x for x in data["sports"]["baseball"]["games"] if x["date"] < "1890" and x.get("date_known") is not False]
@@ -776,7 +784,7 @@ def test_the_how_it_works_page_says_which_rulings_are_exceptions_to_depauws_vers
     # the games are counted from the data: a place found for a row whose page lists none replaces nothing
     placed = [x for s in data["sports"].values() for x in s["games"]
               if any(e["kind"] == "found" and "place" in e["what"] for e in x.get("ruled", []))]
-    assert len(placed) == 31 and [x["date"] for x in placed if x["source"] == "both"] == ["1915-11-20"]
+    assert len(placed) == 32 and [x["date"] for x in placed if x["source"] == "both"] == ["1915-11-20"]
     no_ruling = {k: {**s, "games": [{**x, "ruled": []} for x in s["games"]]} for k, s in data["sports"].items()}
     assert howitworks.replaced_places(no_ruling) == []
 
