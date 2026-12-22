@@ -252,6 +252,18 @@
         },
         {
           "school": "wabash",
+          "row": {"date": "1909-01-01", "score": "0-3"},
+          "date": "1909-06-03",
+          "location": "home",
+          "site": "Greencastle, IN",
+          "reason": "A line dated Greencastle, June 3, in the next day’s baseball results reads “De Pauw, 0; Wabash college, 3.” DePauw’s 1910 yearbook lists one Wabash game that season, a 4-0 Wabash win, so whether 1909 had two games or one is open; the season’s other row (Wabash 4-0) stays undated.",
+          "sources": [
+            {"label": "Chicago Daily Tribune, Jun 4, 1909, p. 12 (Internet Archive)", "url": "https://archive.org/details/per_chicago-daily-tribune_1909-06-04_68_133/page/n11/mode/1up"},
+            {"label": "DePauw University, Mirage yearbook, 1910, p. 160 (Internet Archive)", "url": "https://archive.org/details/mirage00depa_3/page/n172/mode/1up"}
+          ]
+        },
+        {
+          "school": "wabash",
           "row": {"date": "1910-01-01", "score": "1-2"},
           "date": "1910-04-28",
           "location": "away",
