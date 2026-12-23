@@ -158,7 +158,7 @@ def test_share_tags_are_complete_and_built_from_the_live_totals(tmp_path):
     assert get(name="twitter:card") == "summary_large_image"
     assert get(property="og:description") == get(name="twitter:description") == get(name="description")
     assert get(property="og:title") == get(name="twitter:title") == render.TITLE
-    assert "DePauw 5 wins" in get(property="og:description")
+    assert "DePauw leads 5–1–1." in get(property="og:description")
     assert "DePauw 5 wins" in get(property="og:image:alt")
 
 

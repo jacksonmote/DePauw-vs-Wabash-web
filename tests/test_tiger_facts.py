@@ -62,13 +62,14 @@ def test_every_fact_is_in_the_page_with_its_school_label_and_source_links():
         assert item.select_one(".tiger-fact-school").get_text() == funfacts.SCHOOL_LABELS[fact["school"]]
         links = [a["href"] for a in item.select(".tiger-fact-source a")]
         assert links == [s["url"] for s in fact["sources"]]
-    assert [a.get_text() for a in items[1].select("a")] == ["Source 1", "Source 2"]      # several sources are numbered
-    assert [a.get_text() for a in items[0].select("a")] == ["Source"]
-    assert items[0].select_one("a")["aria-label"] == "Source: Source 0"
-    # a numbered link's accessible name starts with its visible text (WCAG 2.5.3 Label in Name)
-    for item in items:
-        for a in item.select(".tiger-fact-source a"):
-            assert a["aria-label"].startswith(a.get_text() + ": "), a
+    # the source line reads like every other one on the site: "Sources:" (also for one), then each source's own
+    # label as its link, a dot between them; the link's name is the text on screen (WCAG 2.5.3 Label in Name)
+    for item, fact in zip(items, facts):
+        line = item.select_one(".tiger-fact-source")
+        assert [a.get_text() for a in line.select("a")] == [s["label"] for s in fact["sources"]]
+        assert " ".join(line.get_text().split()) == "Sources: " + " · ".join(s["label"] for s in fact["sources"])
+        assert all(set(a.attrs) == {"href"} for a in line.select("a"))
+    assert len(items[1].select("a")) == 2 and len(items[0].select("a")) == 1
 
 
 def test_the_disclosure_is_the_summary_the_art_and_the_facts_with_no_closing_line():
@@ -85,8 +86,8 @@ def test_each_school_label_ends_with_a_colon_and_both_facts_say_both_schools():
         {"id": "b", "school": "wabash", "text": "Two.", "sources": [{"label": "S", "url": "https://example.com/b"}]},
         {"id": "c", "school": "both", "text": "Three.", "sources": [{"label": "S", "url": "https://example.com/c"}]}]}
     tiger = note(home(at("2026-11-14"), facts))
-    assert [s.get_text() for s in tiger.select(".tiger-fact-school")] == ["DePauw:", "Wabash:", "Both Schools:"]
-    assert funfacts.SCHOOL_LABELS == {"depauw": "DePauw:", "wabash": "Wabash:", "both": "Both Schools:"}
+    assert [s.get_text() for s in tiger.select(".tiger-fact-school")] == ["DePauw:", "Wabash:", "Both schools:"]
+    assert funfacts.SCHOOL_LABELS == {"depauw": "DePauw:", "wabash": "Wabash:", "both": "Both schools:"}
     first = tiger.select_one("li.tiger-fact").get_text(" ", strip=True)
     assert first.startswith("DePauw: One.")                           # the label stays a separate element before the text
 

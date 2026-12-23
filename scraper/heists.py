@@ -36,9 +36,11 @@ from pathlib import Path
 from urllib.parse import quote, urlparse
 
 import facts
+from timeutil import MONTH_ABBR
 
 REPO_URL = "https://github.com/jacksonmote/DePauw-vs-Wabash-web"
-TITLE = "The Bell’s heist history"
+TITLE = "The Bell’s heist history"          # the page's heading, and the words of every link to the page
+PAGE_TITLE = "The Bell’s Heist History"     # the same name in the <title>, which is written in Title Case
 CORRECTION_SPORT = "Monon Bell heist history"     # the option added to the data-correction form's sport field
 
 OUTCOMES = {"stolen": "Stolen", "foiled": "Foiled", "hidden": "Hidden"}
@@ -73,8 +75,6 @@ ODDS_TITLE = "The odds"
 ODDS_CAME_BACK = "and the Bell always came back"
 ODDS_PLEA = "Please don’t try this. Your football team is already working on it."
 FIRST_YEAR, LAST_YEAR = 1832, 2100     # DePauw’s oldest year; nothing about the Bell predates the schools’ rivalry
-MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
-          "November", "December"]
 
 
 class HeistError(ValueError):
@@ -276,8 +276,9 @@ def correction_url(title: str | None = None, repo_url: str = REPO_URL) -> str:
 
 
 def fmt_date(iso: str) -> str:
+    """'Nov 3, 1998', 'Sep 19, 1993': the month from timeutil.MONTH_ABBR, like every date on the site."""
     d = dt.date.fromisoformat(iso)
-    return f"{MONTHS[d.month - 1][:3]} {d.day}, {d.year}"
+    return f"{MONTH_ABBR[d.month - 1]} {d.day}, {d.year}"
 
 
 def anchor(incident_id: str) -> str:

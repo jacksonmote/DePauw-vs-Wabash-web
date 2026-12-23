@@ -217,7 +217,8 @@ def committed_page():
 def test_no_iso_date_shows_in_visible_text_and_dates_match_the_athletics_style():
     text = visible_text(committed_page())
     assert not re.search(r"\d{4}-\d{2}-\d{2}", text)
-    assert "Verified Nov 13, 2026" in text and "as of Jun 30, 2025" in text
+    assert "Endowment and enrollment figures verified Nov 13, 2026." in text and "as of Jun 30, 2025" in text
+    assert not re.search(r"(?<!figures )\b[Vv]erified [A-Z][a-z]{2} \d", text.replace("last verified", ""))   # each date says what it covers
     for iso in ("2025-06-30", "2026-10-29", "2026-01-05", "1999-12-31"):
         assert alumni.fmt_date(iso) == render.fmt_date(iso)
 
@@ -498,7 +499,7 @@ def test_the_top_section_no_longer_shows_a_verified_date_and_the_downloads_line_
     assert "Verified" not in overview and "Counts show named graduates verified in the reviewed sources." in overview
     main = page[page.index("<main"):page.index("</main>")]
     assert "alumni-download" not in main and "Download the curated records" not in page
-    assert "How the athletics numbers work" not in page and "Code and data on GitHub" not in page
+    assert "How the athletics numbers work" not in page and "Code and data on GitHub" not in main   # the footer's link only
     assert "Alumni and endowment records use manually reviewed sources" not in page
 
 
@@ -674,9 +675,12 @@ def test_the_higher_count_underline_is_on_the_number_not_the_cell():
     assert not re.search(r"^\.scoreboard \.lead \{[^}]*box-shadow", css, re.M)
 
 
-def test_the_alumni_subtitle_matches_the_athletics_capitalization_after_the_colon():
+def test_the_alumni_subtitle_keeps_a_lower_case_letter_after_its_colon():
+    """The athletics subtitle is a sentence of its own now ("Every men’s game between DePauw and Wabash, ..."), so
+    only the alumni subtitle has a colon to check."""
     after = lambda text: text.split(": ", 1)[1]
-    assert after(alumni.SUBTITLE)[0].islower() and after(render.SUBTITLE)[0].islower()
+    assert after(alumni.SUBTITLE)[0].islower() and ": " not in render.SUBTITLE
+    assert render.SUBTITLE == "Every men’s game between DePauw and Wabash, from both schools’ own records."
 
 
 def test_audit_decisions_of_2026_11_12_hold():

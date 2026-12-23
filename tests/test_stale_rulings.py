@@ -233,7 +233,7 @@ def test_a_depauw_row_with_no_score_keeps_none_when_wabashs_score_names_the_othe
     assert r.stats["disputed"] == 1 and r.stats["both"] == 1
     assert result_problems(r.games) == []                    # the live-data test's own check
     assert render.score_text(x) == "Wabash won · score not recorded"
-    assert ("DePauw’s record: Wabash won, score not recorded · Wabash’s record (DePauw-Wabash): 70-60"
+    assert ("DePauw’s record: Wabash won, score not recorded · Wabash’s record (DePauw–Wabash): 70–60"
             in render.game_flags("mens-basketball", x, True))
 
 
@@ -248,7 +248,7 @@ def test_a_wabash_version_with_no_score_is_said_in_words_and_left_blank_in_the_s
     d = merged([unscored(merge_game("2026-01-28", 60, 70))], [merge_game("2026-01-28", 70, 60)]).games[0]
     w = merged([merge_game("2026-01-28", 70, 60)], [unscored(merge_game("2026-01-28", 60, 70))]).games[0]
     assert (w["result"], w["depauw"], w["wabash"], w["disputed"]) == ("W", 70, 60, True)
-    assert ("DePauw’s record (DePauw-Wabash): 70-60 · Wabash’s record: Wabash won, score not recorded"
+    assert ("DePauw’s record (DePauw–Wabash): 70–60 · Wabash’s record: Wabash won, score not recorded"
             in render.game_flags("mens-basketball", w, True))
     rows = list(csv.DictReader(io.StringIO(render.render_csv(
         {"sports": {"mens-basketball": {"name": "Men's Basketball", "games": [d, w]}}}))))

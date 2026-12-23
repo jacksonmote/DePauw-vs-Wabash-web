@@ -198,11 +198,12 @@ def test_the_card_and_the_how_it_works_page_count_the_place_disagreements_from_t
     text = text_of((out / "index.html").read_text(encoding="utf-8"))
     for s in data["sports"].values():
         n = s["sources"].get("place_differs", 0)
-        words = "matches" if s["name"].endswith("Tennis") else "meets" if "Swimming" in s["name"] else "games"
-        if n > 1:
-            assert f"{n} of the shared {words} are listed at different places in the two records." in text
-        elif n == 1:
-            assert f"1 of the shared {words} is listed at a different place in the two records." in text
+        sentence = render.provenance_text(s)
+        assert sentence in text                                   # the card's own sentence, from the merge stats
+        if n:
+            assert re.search(rf"differ on [^.]*\b{n} place{'' if n == 1 else 's'}\.", sentence), sentence
+        else:
+            assert "place" not in sentence                        # a count of zero is not printed
     how = text_of((out / "how-it-works" / "athletics" / "index.html").read_text(encoding="utf-8"))
     total = sum(s["sources"].get("place_differs", 0) for s in data["sports"].values())
     no_site = sum(1 for s in data["sports"].values() for x in s["games"]

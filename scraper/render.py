@@ -65,7 +65,7 @@ import sportpage
 import alumni as alumni_page
 import funfacts
 import heists as heists_page
-from timeutil import from_eastern, to_eastern
+from timeutil import MONTH_ABBR, from_eastern, to_eastern
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data" / "series.json"
@@ -96,25 +96,41 @@ SOURCE_HOSTS = (SOURCE_HOST, "www." + SOURCE_HOST, WABASH_HOST)
 HOME_SITE, AWAY_SITE = places.HOME_SITE, places.AWAY_SITE
 
 TITLE = "DePauw University vs. Wabash College: All-Time Head-to-Head Records"
-SUBTITLE = "DePauw University vs. Wabash College: all-time head-to-head records in men’s sports."
+# What follows a page's own name in its <title>. A <title> is written in Title Case ("Page Not Found"); headings
+# and link text are sentence case ("Page not found").
+TITLE_SUFFIX = " | DePauw vs. Wabash"
+# The line under the site's name on the athletics pages.
+SUBTITLE = "Every men’s game between DePauw and Wabash, from both schools’ own records."
 # The two "back" links of the how-it-works pages and 404, one wording style (arrow first) everywhere.
 BACK_ATHLETICS = "← Back to the head-to-head records"
 BACK_ALUMNI = "← Back to the alumni and endowment page"
 # The header line of the pages that serve both halves of the site (the how-it-works landing page and 404).
 NEUTRAL_SUBTITLE = ("DePauw and Wabash, side by side: head-to-head athletics, notable graduates and endowments.")
-NOT_INCLUDED = ("cross country, track and field, and golf, which are multi-team events rather than "
-                "head-to-head games. Swimming and diving counts dual meets only; invitationals and "
-                "championships are left out.")
-MEN_ONLY = ("Only men’s head-to-head competition is compared: Wabash is an all-male college, and multi-team "
-            "events (cross country, track and field, golf, and swimming invitationals and championships) "
-            "aren’t head-to-head.")
-DISCLAIMER = "Unofficial fan site, not affiliated with DePauw University or Wabash College."
+# What the home page says is left out, above the cards. The maintainer's own words.
+NOT_INCLUDED = ("Cross country, track, and golf aren’t counted: they’re meets with many teams, not head-to-head "
+                "games. Swimming counts dual meets only.")
+# The same note as the athletics how-it-works page words it, after "Left out:".
+LEFT_OUT = ("cross country, track and field, and golf, which are multi-team events rather than "
+            "head-to-head games. Swimming and diving counts dual meets only; invitationals and "
+            "championships are left out.")
+# The footer line of the athletics pages. What is left out is said once, above the cards (NOT_INCLUDED).
+MEN_ONLY = "Men’s sports only, since Wabash is a men’s college."
+# On every page, required: the site is unofficial and not affiliated.
+DISCLAIMER = "An unofficial fan site, not affiliated with DePauw University or Wabash College."
+REPO_LINK = "Code and data on GitHub"         # the footer's link to the repository
 COPYRIGHT_HOLDER = "Jackson Mote and Joe Haynes"
 COPYRIGHT_START = 2026
 # The options of the "Which part of the site" dropdown in .github/ISSUE_TEMPLATE/enhancement.yml.
 AREA_ATHLETICS, AREA_ALUMNI, AREA_SITE = "Athletics", "Alumni and endowment", "Whole site"
 
 BELL_URL = "https://en.wikipedia.org/wiki/Monon_Bell"
+BELL_STORY_LINK = "The Bell’s story"                    # the Bell strip's link to the football card's Bell block
+BELL_URL_LINK = "The Monon Bell on Wikipedia"      # a link says where it goes; none opens with "Read"
+# The one name for the link to the heist history page, wherever it appears (the football card, the year-by-year
+# page, the joke page): the page's own name.
+HEIST_LINK = heists_page.TITLE
+# The one name for the links that open a correction form (the cards, every footer block).
+CORRECTION_LINK = "Suggest a correction"
 # The year overtime came to college football, so a Bell game can no longer end in a tie (DePauw Athletics'
 # "Rivalry Facts" page; the tiger fact both-tie-rule in data/fun-facts.json says the same).
 OVERTIME_START = 1996
@@ -144,8 +160,6 @@ FONT_LICENSE = "fonts/OFL.txt"
 # many days away or fewer (counted in Eastern calendar days, so it never shows hours).
 BELL_WEEK_DAYS = 7
 
-MONTHS = ["January", "February", "March", "April", "May", "June", "July",
-          "August", "September", "October", "November", "December"]
 KEY_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 STREAK_RE = re.compile(r"^([WLT])(\d+)$")
 
@@ -238,8 +252,9 @@ def sport_label(name: str) -> str:
 
 
 def report_link(sport_name: str | None = None) -> str:
-    label = link_label("Report a data error", sport_label(sport_name) if sport_name else None)
-    return f'<a href="{esc(report_url(sport_name))}"{label}>Report a data error</a>'
+    """The link to the data-correction form, under the one name every correction link has (CORRECTION_LINK)."""
+    label = link_label(CORRECTION_LINK, sport_label(sport_name) if sport_name else None)
+    return f'<a href="{esc(report_url(sport_name))}"{label}>{esc(CORRECTION_LINK)}</a>'
 
 
 def enhancement_url(area: str) -> str:
@@ -261,8 +276,9 @@ def plural(n: int, word: str) -> str:
 
 
 def fmt_date(iso: str) -> str:
+    """'Oct 29, 2026', 'Sep 19, 1993': the month from timeutil.MONTH_ABBR."""
     d = dt.date.fromisoformat(iso)
-    return f"{MONTHS[d.month - 1][:3]} {d.day}, {d.year}"
+    return f"{MONTH_ABBR[d.month - 1]} {d.day}, {d.year}"
 
 
 def date_known(g: dict) -> bool:
@@ -311,7 +327,7 @@ def fmt_stamp(iso: str, now: dt.datetime) -> str:
     local, _ = to_eastern(dt.datetime.fromisoformat(iso))
     hour = local.hour % 12 or 12
     year = f", {local.year}" if local.year != to_eastern(now)[0].year else ""
-    return f"{MONTHS[local.month - 1][:3]} {local.day}{year}, {hour}:{local.minute:02d} {'AM' if local.hour < 12 else 'PM'}"
+    return f"{MONTH_ABBR[local.month - 1]} {local.day}{year}, {hour}:{local.minute:02d} {'AM' if local.hour < 12 else 'PM'}"
 
 
 def read_checked(path: Path | None) -> str | None:
@@ -406,7 +422,7 @@ def fmt_when(g: dict, today: dt.date) -> str:
     """'Sat, Nov 14 · 1:07 PM'. The year appears only when the game is not in this year."""
     d = dt.date.fromisoformat(g["date"])
     year = f", {d.year}" if d.year != today.year else ""
-    day = f"{WEEKDAYS[d.weekday()]}, {MONTHS[d.month - 1][:3]} {d.day}{year}"
+    day = f"{WEEKDAYS[d.weekday()]}, {MONTH_ABBR[d.month - 1]} {d.day}{year}"
     if g.get("status") == "postponed":
         return f"{day} · Postponed"
     return f"{day} · {g.get('time') or g.get('time_note') or 'Time TBA'}"
@@ -448,12 +464,24 @@ def meeting_html(games: list, today: dt.date) -> str:
     return html
 
 
-def fmt_note(note) -> str:
-    """Tidy the source's overtime notes: "(1ot)" -> "1 OT", "2OT" -> "2 OT", "(7 inn.)" -> "7 inn."."""
+def tidy_note(note) -> str:
+    """A source's note on a game without its brackets and with a space in "2OT": "(1ot)" -> "1 OT", "2OT" -> "2 OT",
+    "(7 inn.)" -> "7 inn.". This is what games.csv holds; the pages go one step further (fmt_note)."""
     text = str(note or "").strip()
     if text.startswith("(") and text.endswith(")"):
         text = text[1:-1].strip()
     return re.sub(r"(?i)\b(\d+)\s*ot\b", r"\1 OT", text)
+
+
+def fmt_note(note) -> str:
+    """A game's note as a page shows it. The schools type overtime and innings several ways ("(1ot)", "OT",
+    "2OT", "OT 2", "16 inn.", "7 innings"); the pages write each one way, for display only, as they do places:
+    "OT" for one overtime, "2 OT" for more, and "16 innings". Any other note is shown as the school wrote it. The
+    data files keep the schools' own wording, and games.csv holds what it always did (tidy_note)."""
+    text = tidy_note(note)
+    text = re.sub(r"(?i)\bot\s*(\d+)\b", r"\1 OT", text)                  # "OT 2" -> "2 OT"
+    text = re.sub(r"\b1 OT\b", "OT", text)                                # one overtime is just "OT"
+    return re.sub(r"(?i)\b(\d+)\s*inn(?:ings?\b|\.|\b)", r"\1 innings", text)
 
 
 # --------------------------------------------------------------------------- #
@@ -560,8 +588,13 @@ def alumni_preview_info(endowment: dict) -> dict:
 
 MANIFEST_DESCRIPTION = ("DePauw vs. Wabash, side by side: head-to-head athletics records, notable graduates and "
                         "endowments.")
-NUMBER_WORDS = {2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine",
+NUMBER_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine",
                 10: "ten", 11: "eleven", 12: "twelve"}
+
+
+def number_word(n: int) -> str:
+    """A small count as a word inside a sentence ("seven sports", "the other five"); a larger one as digits."""
+    return NUMBER_WORDS.get(n, f"{n:,}")
 
 
 def alumni_description(data: dict) -> str:
@@ -664,17 +697,22 @@ def tiger_note_html(facts_data: dict, today: dt.date) -> str:
     shown = funfacts.fallback_index(len(facts), today)
     items = []
     for i, fact in enumerate(facts):
-        many = len(fact["sources"]) > 1
-        # the accessible name starts with the visible text ("Source 2: ..."), WCAG 2.5.3 Label in Name
-        named = [(f"Source {n}" if many else "Source", src) for n, src in enumerate(fact["sources"], 1)]
-        links = " · ".join(
-            f'<a href="{esc(src["url"])}" aria-label="{text}: {esc(src["label"])}">{text}</a>' for text, src in named)
+        # the source line reads like every other one on the site: "Sources:" and each source's own label as its
+        # link, a dot between them (so a link's name is the text a visitor sees, WCAG 2.5.3 Label in Name)
+        links = SOURCE_SEPARATOR.join(
+            f'<a href="{esc(src["url"])}">{esc(src["label"])}</a>' for src in fact["sources"])
         items.append(f'<li class="tiger-fact"{"" if i == shown else " hidden"}>'
                      f'<span class="tiger-fact-school">{esc(funfacts.SCHOOL_LABELS[fact["school"]])}</span> '
-                     f'{esc(fact["text"])} <span class="tiger-fact-source">{links}</span></li>')
+                     f'{esc(fact["text"])} <span class="tiger-fact-source">{SOURCES_LABEL} {links}</span></li>')
     return ('<details class="tiger-note"><summary><img src="easter-tiger.svg" width="80" height="80" alt="">'
             '<span>A tiger with something to say</span></summary>'
             f'<ul class="tiger-facts">{"".join(items)}</ul></details>')
+
+
+# How a source line reads outside the how-it-works pages, which keep their own form: "Sources: A · B" ("Sources:" even for one, a dot between them, no
+# closing period), on the cards, the game rows' ruling notes, the tiger, the Bell pages and the heist history.
+SOURCES_LABEL = "Sources:"
+SOURCE_SEPARATOR = " · "
 
 
 def heading(level: int, anchor: str, text: str) -> str:
@@ -733,12 +771,20 @@ def fun_facts(key: str, s: dict) -> list:
     if close:
         limit = facts.ONE_SCORE[key]
         margin = unit(limit, label) + (" or fewer" if limit > 1 else "")
-        name = f"{facts.CLOSE_WORD.get(key, 'One-score')} {game_words(s)[1]}"
+        one, many = game_words(s)
+        scored_in = UNITS.get(label, (label, label))[0]      # what the sport scores in: a run, a goal, a match
         recent = f"most recent: {game_line(facts.most_recent(close))}"
         if key in facts.MARGIN_IN_LABEL:        # "Close games (8 points or fewer): 59 · most recent: ..."
-            out.append((f"{name} ({margin})", f"{len(close):,} · {recent}"))
+            out.append((f"{facts.CLOSE_WORD[key]} {many} ({margin})", f"{len(close):,} · {recent}"))
+        elif limit == 1 and key not in facts.CLOSE_WORD:
+            # a sport decided by single runs, goals or matches names its own unit, and the label then says the
+            # margin: "One-run games: 87 · most recent: ...". Tennis is scored in matches and plays matches, so
+            # its label is "Decided by 1 match", never "One-match matches".
+            name = f"Decided by {margin}" if scored_in == one else f"One-{scored_in} {many}"
+            out.append((name, f"{len(close):,} · {recent}"))
         else:
-            out.append((name, f"{len(close):,} decided by {margin} · {recent}"))
+            out.append((f"{facts.CLOSE_WORD.get(key, 'One-score')} {many}",
+                        f"{len(close):,} decided by {margin} · {recent}"))
     # nine matches are always played, so a tennis total never varies
     tops = facts.highest_scoring_games(games) if label != "individual matches" else []
     if tops:
@@ -755,19 +801,25 @@ def fun_facts(key: str, s: dict) -> list:
 
 
 def bell_heist_fact(prefix: str = "") -> str:
-    """The football card's last Fun facts bullet: a short blurb and the link to the heist history page. `prefix`
-    is the way from the card's page back to the site root ("" on the home page)."""
+    """The football card's last "Records and streaks" bullet: a short blurb and the link to the heist history page.
+    `prefix` is the way from the card's page back to the site root ("" on the home page)."""
     return ('<li><span class="fun-label">Bell heists:</span> Students from both schools have tried to steal the '
-            f'Bell for decades. <a href="{esc(prefix + HEIST_PATH)}">The Bell’s heist history</a></li>')
+            f'Bell for decades. <a href="{esc(prefix + HEIST_PATH)}">{esc(HEIST_LINK)}</a></li>')
+
+
+# The heading over each card's computed facts (biggest wins, streaks, close games). "Fun facts" is the tiger's
+# name (data/fun-facts.json), and these are the series' records.
+FACTS_HEADING = "Records and streaks"
 
 
 def fun_facts_html(items: list, extra_items: tuple = ()) -> str:
-    """The Fun facts list. extra_items are finished <li> lines (already escaped) that go after the computed facts."""
+    """A card's "Records and streaks" list. extra_items are finished <li> lines (already escaped) that go after the
+    computed facts."""
     if not items and not extra_items:
         return ""
     lis = "\n".join([f'<li><span class="fun-label">{esc(k)}:</span> {esc(v)}</li>' for k, v in items]
                     + list(extra_items))
-    return f'<div class="fun-facts">\n<h3>Fun facts</h3>\n<ul>\n{lis}\n</ul>\n</div>'
+    return f'<div class="fun-facts">\n<h3>{esc(FACTS_HEADING)}</h3>\n<ul>\n{lis}\n</ul>\n</div>'
 
 
 def series_html(rows: list) -> str:
@@ -787,11 +839,17 @@ LISTED_PLACE = {"home": "a home game", "away": "an away game", "neutral": "a neu
 
 
 def source_words(sources: list) -> str:
-    """' Source: A.' or ' Sources: A; B.' for a ruling's sources, by their labels (the links are on the
-    how-it-works page, which lists every sourced ruling). Nothing when there is no source."""
+    """' Sources: A' or ' Sources: A · B' for a ruling's sources, by their labels (the links are on the
+    how-it-works page, which lists every sourced ruling), worded like the source lines on the cards
+    (SOURCES_LABEL, SOURCE_SEPARATOR). Nothing when there is no source."""
     if not sources:
         return ""
-    return f" Source{'' if len(sources) == 1 else 's'}: {'; '.join(s['label'] for s in sources)}."
+    return f" {SOURCES_LABEL} {SOURCE_SEPARATOR.join(s['label'] for s in sources)}"
+
+
+def versus_score(depauw, wabash) -> str:
+    """A score in a note, DePauw's number first with an en dash, as every score in prose is written: "28–0"."""
+    return f"{fmt_num(depauw)}{facts.RECORD_DASH}{fmt_num(wabash)}"
 
 
 def ruled_flags(g: dict) -> list:
@@ -804,8 +862,8 @@ def ruled_flags(g: dict) -> list:
             out.append(r["note"] + source_words(r["sources"]))
         elif r["kind"] == "score":
             listed = r["listed"]
-            out.append(f"Score from a ruling; {r['school']}’s page lists {fmt_num(listed['depauw'])}-"
-                       f"{fmt_num(listed['wabash'])} (DePauw-Wabash)." + source_words(r["sources"]))
+            out.append(f"Score from a ruling; {r['school']}’s page lists "
+                       f"{versus_score(listed['depauw'], listed['wabash'])} (DePauw–Wabash)." + source_words(r["sources"]))
         elif r["kind"] == "found":
             listed, has = r["listed"], []
             if "date" in r["what"]:
@@ -842,13 +900,15 @@ def game_flags(key: str, g: dict, merged: bool) -> list:
     if g.get("score_known") is False:
         flags.append("Score not recorded; the result counts in the record but not in the point totals.")
     if g.get("score_order_reversed"):
-        who = join_and([f"{n}’s" for n in g["score_order_reversed"]])
-        flags.append(f"The two scores were listed in the opposite order on {who} page; the result "
-                     f"(win or loss) was trusted and the scores were swapped to match it.")
+        names = g["score_order_reversed"]
+        one = len(names) == 1
+        who = join_and([f"{n}’s" for n in names])
+        flags.append(f"{who} {'page lists' if one else 'pages list'} these scores the other way around. "
+                     f"The win or loss is as {names[0] if one else 'they'} {'has' if one else 'have'} it.")
     if g.get("sessions"):
         days = join_and([f"{fmt_date(x['date'])} (DePauw {fmt_num(x['depauw'])}, Wabash {fmt_num(x['wabash'])})"
                          for x in g["sessions"]])
-        flags.append(f"One meet over several days. Wabash’s record also lists {days} as separate games; "
+        flags.append(f"One meet over several days. Wabash’s record also lists {days} as separate meets; "
                      f"they are running scores of this meet, so they aren’t counted.")
     flags += ruled_flags(g)
     note = FOOTNOTES.get((key, g["date"]))
@@ -871,7 +931,7 @@ def record_version(who: str, x: dict) -> str:
     score (a dispute can then only be about the winner), its result in words."""
     if not version_scored(x):
         return f"{who}’s record: {VERSION_WINNER[x['result']]}, score not recorded"
-    return f"{who}’s record (DePauw-Wabash): {fmt_num(x['depauw'])}-{fmt_num(x['wabash'])}"
+    return f"{who}’s record (DePauw–Wabash): {versus_score(x['depauw'], x['wabash'])}"
 
 
 def result_html(g: dict) -> str:
@@ -924,7 +984,7 @@ def decade_label(decade: int | None) -> str:
 
 def decade_summary(decade: int | None, games: list, words: tuple = ("game", "games")) -> str:
     """What a decade's closed disclosure shows: its name, how many games and its record, leader first with ties
-    last when there are any ("2020s · 6 games · DePauw 5-1", "1950s · 10 games · Wabash 6-3-1"), all counted
+    last when there are any ("2020s · 6 games · DePauw 5–1", "1950s · 10 games · Wabash 6–3–1"), all counted
     from the group's own games. The record reads like the season-by-season list's (facts.record_words)."""
     return facts.SEPARATOR.join([decade_label(decade), count_noun(len(games), words),
                                  facts.record_words(facts.tally(games))])
@@ -975,6 +1035,24 @@ def bell_held_text(b: dict) -> str:
     return f'{plural(b["held_games"], "game")}: {plural(wins, "win")} and {plural(ties, "tie")}'
 
 
+def bell_run_text(b: dict) -> str:
+    """"5 straight wins, since 2022": the holder's run and the season it began, under "DePauw holds the Bell"."""
+    return f'{bell_held_text(b)}, since {b["since"]}'
+
+
+def bell_since_text(b: dict) -> str:
+    """The Bell-era record as the home page's Bell strip says it: "Since 1932: 44 wins each, 6 ties." when the
+    schools have won as often, "Since 1932: DePauw leads 45–44, 6 ties." when one leads (the leader's number
+    first). The ties are left off when there are none."""
+    depauw, wabash, ties = b["depauw"], b["wabash"], b["ties"]
+    if depauw == wabash:
+        text = f'{plural(depauw, "win")} each'
+    else:
+        text = (f'{"DePauw" if depauw > wabash else "Wabash"} leads '
+                f'{max(depauw, wabash)}{facts.RECORD_DASH}{min(depauw, wabash)}')
+    return f"Since {facts.BELL_START}: {text}" + (f', {plural(ties, "tie")}' if ties else "") + "."
+
+
 def bell_record_text(b: dict) -> str:
     """"DePauw 44 · Wabash 44 · 6 ties", each school's count in its own color (the names are in the text)."""
     return (f'<span class="t-d">DePauw {b["depauw"]}</span> · <span class="t-w">Wabash {b["wabash"]}</span>'
@@ -990,8 +1068,9 @@ def bell_block(games: list, prefix: str = "") -> str:
         return ""
     rows = []
     if b["holder"]:
-        rows.append(f'<p class="bell-holder"><strong>{esc(b["holder"])} has held the Bell since {b["since"]}</strong>'
-                    f' <span class="bell-note">({esc(bell_held_text(b))})</span></p>')
+        # The words of the home page's Bell strip (bell_now_html), on one line here, so as two visible sentences.
+        rows.append(f'<p class="bell-holder"><strong>{esc(b["holder"])} holds the Bell.</strong>'
+                    f' <span class="bell-note">{esc(bell_run_text(b))}.</span></p>')
     record = (record_bar(b["depauw"], b["ties"], b["wabash"])
               + f'<p class="bell-rec">{bell_record_text(b)}</p>')
     return "\n".join([
@@ -999,59 +1078,69 @@ def bell_block(games: list, prefix: str = "") -> str:
         heading(3, "monon-bell", "The Monon Bell"),
         *rows,
         f'<dl class="facts bell-facts">\n<div><dt>Bell record since {facts.BELL_START}</dt><dd>{record}</dd></div>\n</dl>',
-        f'<p class="bell-history">{esc(BELL_HISTORY)} <a href="{esc(BELL_URL)}">Read more on Wikipedia</a></p>',
+        f'<p class="bell-history">{esc(BELL_HISTORY)} <a href="{esc(BELL_URL)}">{esc(BELL_URL_LINK)}</a></p>',
         f'<a class="bell-heist-link" href="{esc(prefix)}bell-heist/" aria-label="A little Bell business">'
         f'<img src="{esc(prefix)}easter-bell.svg" width="28" height="28" alt=""></a>',
         '</section>',
     ])
 
 
-def coverage_text(c: dict, words: tuple) -> str:
-    """When one school's page starts in a later season (merge.coverage), the sentences that say so, each with a
-    leading space: "DePauw’s page lists games from 1978 on; earlier games come from Wabash’s page. 1 game since
-    then is on Wabash’s page only." Else "". All of it comes from the merge stats: the later page's first season,
-    and how many of the other school's one-school games fall before it and since."""
+def coverage_text(c: dict, school: str) -> str:
+    """What follows "The other 173 are on Wabash’s page only" when the other school's page starts in a later
+    season (merge.coverage): ", 172 of them from before 1978, where DePauw’s page starts", or ", all from before
+    1996-97, ..." when every one of them is that old (", from before 1967, ..." for a single game). "" when the
+    two pages start together, or when none of `school`'s one-school games is older than the other page. All of it
+    comes from the merge stats: the later page's first season, and how many of `school`'s one-school games fall
+    before it and since. `school` is the key ("depauw", "wabash") of the school whose page alone lists them."""
     later = c.get("later_start")
-    if later not in merge.SCHOOL_NAMES:
+    if later not in merge.SCHOOL_NAMES or later == school:
         return ""
-    earlier = "wabash" if later == "depauw" else "depauw"
-    late, early = merge.SCHOOL_NAMES[later], merge.SCHOOL_NAMES[earlier]
-    since = c.get("only_since_later_start", 0)
-    before = c[f"{earlier}_only"] - since
-    text = f" {late}’s page lists {words[1]} from {c['first_season'][later]} on; "
-    text += (f"the one earlier {words[0]} comes from {early}’s page." if before == 1 else
-             f"earlier {words[1]} come from {early}’s page.")
-    if since:
-        text += f" {count_noun(since, words)} since then {'is' if since == 1 else 'are'} on {early}’s page only."
-    return text
+    only = c[f"{school}_only"]
+    before = only - c.get("only_since_later_start", 0)
+    if before <= 0:
+        return ""
+    share = "" if only == 1 else "all " if before == only else f"{before:,} of them "
+    return f", {share}from before {c['first_season'][later]}, where {merge.SCHOOL_NAMES[later]}’s page starts"
 
 
 def provenance_text(s: dict) -> str:
-    """Where a sport's record comes from, when both schools' pages were merged."""
+    """Where a sport's record comes from, when both schools' pages were merged: how many games both pages list,
+    the games only one page lists (and how many of those are older than the other page: coverage_text), what the
+    two pages differ on in the games they share, and the rows a ruling left out. Every number is a merge stat, and
+    a count of zero is not printed."""
     c = s.get("sources")
     if not c:
         return ""
     words = game_words(s)
-    if not (c["depauw_only"] or c["wabash_only"] or c["disputed"] or c["date_differs"] or c.get("session_rows")
-            or c.get("rows_set_aside") or c.get("place_differs")):
-        return "DePauw and Wabash records agree."
-    parts = [f"{count_noun(c['both'], words)} listed by both", f"{c['wabash_only']:,} by Wabash only",
-             f"{c['depauw_only']:,} by DePauw only", f"{c['disputed']:,} disputed"]
-    text = "Combined from DePauw and Wabash records: " + ", ".join(parts) + "." + coverage_text(c, words)
-    if c["date_differs"]:
-        n = c["date_differs"]
-        text += (f" {n:,} of the shared {words[1]} have different dates in the two records." if n != 1 else
-                 f" 1 of the shared {words[1]} has a different date in the two records.")
-    if n := c.get("place_differs"):
-        text += (f" {n:,} of the shared {words[1]} are listed at different places in the two records." if n != 1 else
-                 f" 1 of the shared {words[1]} is listed at a different place in the two records.")
+    one, many = words
+    only = [(key, c[f"{key}_only"]) for key in ("wabash", "depauw") if c[f"{key}_only"]]
+    differs = [plural(n, word) for n, word in ((c["disputed"], "score"), (c["date_differs"], "date"),
+                                                (c.get("place_differs", 0), "place")) if n]
+    if not (only or differs or c.get("session_rows") or c.get("rows_set_aside")):
+        return f"Both schools list all {count_noun(c['both'], words)}, and their records agree."
+    if not only:
+        text = f"Both schools list all {count_noun(c['both'], words)}."
+    else:
+        text = f"Both schools list {c['both']:,} of these {many}."
+        if len(only) == 1:
+            key, n = only[0]
+            text += (f" The other {one} is" if n == 1 else f" The other {n:,} are")
+            text += f" on {merge.SCHOOL_NAMES[key]}’s page only{coverage_text(c, key)}."
+        else:
+            parts = []
+            for key, n in only:                 # both schools have games the other lacks (no sport does today)
+                old = coverage_text(c, key)[2:]
+                parts.append(f"{n:,} on {merge.SCHOOL_NAMES[key]}’s" + (f" ({old})" if old else ""))
+            text += f" The others are on one page only: {join_and(parts)}."
+    if differs:
+        text += f" {f'On the shared {many} they' if only else 'They'} differ on {join_and(differs)}."
     if rows := c.get("session_rows"):       # running scores a ruling set aside (see session_of in overrides.json)
-        text += (f" {plural(rows, 'row')} listed as separate {words[1]} {'is' if rows == 1 else 'are'} the running "
-                 f"score of a multi-day {words[0]} already counted once, so {'it is' if rows == 1 else 'they are'} "
-                 f"not counted.")
+        text += (f" {plural(rows, 'row')} listed as {'a separate ' + one if rows == 1 else 'separate ' + many} "
+                 f"{'is a running score' if rows == 1 else 'are running scores'} of a multi-day {one} that is "
+                 f"already counted, so {'it isn’t' if rows == 1 else 'they aren’t'} counted again.")
     if rows := c.get("rows_set_aside"):     # rows a set_aside ruling took out (overrides.json)
-        text += (f" A ruling sets {plural(rows, 'row')} aside (not a {words[0]} between the two teams, or a "
-                 f"repeat), so {'it is' if rows == 1 else 'they are'} not counted; “How the numbers work” lists "
+        text += (f" A ruling sets {plural(rows, 'row')} aside (not a {one} between the two teams, or a "
+                 f"repeat), so {'it isn’t' if rows == 1 else 'they aren’t'} counted; “How the numbers work” lists "
                  f"{'it' if rows == 1 else 'them'}.")
     return text
 
@@ -1102,8 +1191,8 @@ def card(key: str, s: dict, ahead: list, pending: list, up: dict | None, today: 
              f'<p class="source">Sources: {" · ".join(links)}</p>'
     k = esc(key)
     lead = rec["depauw_wins"] - rec["wabash_wins"]
-    lead_line = ("The series is even." if not lead else
-                 f'{"DePauw" if lead > 0 else "Wabash"} leads the series by {plural(abs(lead), "win")}.')
+    lead_line = ("The series is tied." if not lead else
+                 f'{"DePauw" if lead > 0 else "Wabash"} leads by {abs(lead):,}.')
     unit_many = UNITS.get(s.get("total_label") or "points", ("", s.get("total_label") or "points"))[1]
     return (
         f'<article class="sport" id="{k}" aria-labelledby="{k}-h">\n'
@@ -1199,10 +1288,13 @@ def board_html(depauw: int, wabash: int, ties: int, css_class: str = "") -> str:
 
 
 def bell_now_html(b: dict) -> str:
-    """"DePauw holds the Bell" with "since 2022 · 5 straight wins" under it: the holder line of the home page's
-    Bell strip and of the year-by-year page, from one place so the two always read the same."""
-    return (f'<p class="bell-now"><strong>{esc(b["holder"])} holds the Bell</strong>'
-            f'<span class="bell-since">since {b["since"]} · {esc(bell_held_text(b))}</span></p>')
+    """"DePauw holds the Bell" with "5 straight wins, since 2022" under it: the holder line of the home page's
+    Bell strip and of the year-by-year page, from one place so the two always read the same. On screen it is a
+    headline with a smaller line under it and no full stop; each line ends with one in visually hidden text, so a
+    screen reader says two sentences ("DePauw holds the Bell. 5 straight wins, since 2022.")."""
+    stop = '<span class="sr-only">.</span>'
+    return (f'<p class="bell-now"><strong>{esc(b["holder"])} holds the Bell{stop}</strong> '
+            f'<span class="bell-since">{esc(bell_run_text(b))}{stop}</span></p>')
 
 
 def bell_strip(games: list) -> str:
@@ -1211,20 +1303,20 @@ def bell_strip(games: list) -> str:
     b = facts.bell(games)
     if b is None or not b["holder"]:
         return ""
-    record = bell_record_text(b)
     return "\n".join([
         '<section class="bell-strip" id="bell-strip" aria-label="Current Monon Bell holder">',
         '<h2 id="bell-strip-h">The Monon Bell</h2>',
         bell_now_html(b),
-        f'<p class="bell-rec">Bell record since {facts.BELL_START}: {record} · <a href="#monon-bell">The Bell’s story</a>'
-        f' · <a href="{esc(belltimeline.PATH)}">{esc(belltimeline.HOME_LINK)}</a></p>',
+        f'<p class="bell-rec">{esc(bell_since_text(b))}</p>',
+        f'<p class="bell-rec"><a href="#monon-bell">{esc(BELL_STORY_LINK)}</a>'           # the links, on a line of their own
+        f' · <a href="{esc(belltimeline.PATH)}">{esc(belltimeline.STRIP_LINK)}</a></p>',
         '</section>',
     ])
 
 
 def lead_label(rec: dict) -> str:
     if rec["depauw_wins"] == rec["wabash_wins"]:
-        return "Even"
+        return "Tied"
     return "DePauw leads" if rec["depauw_wins"] > rec["wabash_wins"] else "Wabash leads"
 
 
@@ -1251,7 +1343,7 @@ def jump_list(sports: dict) -> str:
     #sport link still lands where it did."""
     rows = jump_rows(sports)
     return "\n".join(['<nav class="jumps" aria-labelledby="jump-h">', '<h2 id="jump-h">Jump to a sport</h2>',
-                      '<p class="jump-hint">Records read DePauw–Wabash–ties.</p>',
+                      '<p class="jump-hint">Records show DePauw wins, Wabash wins, ties.</p>',
                       '<ul class="jump-list">', *rows, '</ul>', '</nav>'])
 
 
@@ -1261,49 +1353,56 @@ def sport_word(name: str) -> str:
 
 
 def series_summary(sports: dict) -> str:
-    """One sentence on who leads which sports, from the merged records (never hardcoded).
+    """Who leads which sports, in short sentences worked out from the merged records (never hardcoded): "Wabash
+    leads in football and baseball. DePauw leads the other five. The Bell era is dead even."
 
-    A sport is led by whoever has more wins; an even sport is listed on its own ("Soccer is even."). Sports
-    keep the page order (sources.json), and each school's clause comes in the order of its first sport.
-    When the football card has a Monon Bell era (facts.bell), its leader is named too: appended to the
-    football leader's clause as "including the Monon Bell era" when the same school leads it, as "though X
-    leads the Monon Bell era" (or "...is even") when not, and as a sentence of its own when football itself
-    is even."""
+    A sport is led by whoever has more wins, and a sport with no games is left out. The school that leads fewer
+    sports comes first, with its sports by name (when both lead as many, the school whose first sport comes first
+    on the page). Tied sports come next ("Soccer is tied."). The other school then "leads the other five"; it is
+    named with its sport when it leads only one, or when no sentence comes before it. A school that leads every
+    sport "leads in all seven sports" ("both sports" when there are two). Sports keep the page order (sources.json). When the football card has a
+    Monon Bell era (facts.bell), a last sentence says who leads it, or that it "is dead even"."""
     leads: dict = {"DePauw": [], "Wabash": []}
-    even = []
+    tied = []
     for key, s in sports.items():
         r = s["record"]
         if r["depauw_wins"] == r["wabash_wins"]:
             if s["games"]:
-                even.append(key)
+                tied.append(key)
         else:
             leads["DePauw" if r["depauw_wins"] > r["wabash_wins"] else "Wabash"].append(key)
 
-    bell = facts.bell(sports["football"]["games"]) if "football" in sports else None
-    bell_leader = None
-    if bell:
-        bell_leader = "DePauw" if bell["depauw"] > bell["wabash"] else "Wabash" if bell["wabash"] > bell["depauw"] else "even"
+    def named(keys: list) -> str:
+        return join_and([sport_word(sports[k]["name"]) for k in keys])
+
+    def every(keys: list) -> str:
+        return "both" if len(keys) == 2 else f"all {number_word(len(keys))}"
 
     order = list(sports)
-    clauses = []
-    for school in sorted((k for k in leads if leads[k]), key=lambda k: order.index(leads[k][0])):
-        other = "Wabash" if school == "DePauw" else "DePauw"
-        text = f"{school} leads {join_and([sport_word(sports[k]['name']) for k in leads[school]])}"
-        if bell_leader and "football" in leads[school]:
-            if bell_leader == school:
-                text += ", including the Monon Bell era"
-            elif bell_leader == other:
-                text += f", though {other} leads the Monon Bell era"
-            else:
-                text += ", though the Monon Bell era is even"
-        clauses.append(text)
-    sentences = ["; ".join(clauses) + "."] if clauses else []
-    if even:
-        names = [sport_word(sports[k]["name"]) for k in even]
-        sentences.append(f"{join_and(names).capitalize()} {'is' if len(names) == 1 else 'are'} even.")
-    if bell_leader and "football" not in leads["DePauw"] + leads["Wabash"]:
-        sentences.append("The Monon Bell era is even." if bell_leader == "even"
-                         else f"{bell_leader} leads the Monon Bell era.")
+    schools = sorted((k for k in leads if leads[k]), key=lambda k: (len(leads[k]), order.index(leads[k][0])))
+    sentences = []
+    if len(schools) == 1 and not tied:
+        school, keys = schools[0], leads[schools[0]]
+        sentences.append(f"{school} leads in {named(keys)}." if len(keys) == 1 else
+                         f"{school} leads in {every(keys)} sports.")
+    elif schools:
+        for school in schools[:-1]:
+            sentences.append(f"{school} leads in {named(leads[school])}.")
+        if tied:
+            sentences.append(f"{named(tied).capitalize()} {'is' if len(tied) == 1 else 'are'} tied.")
+        last = schools[-1]
+        if len(leads[last]) > 1:
+            sentences.append(f"{last} leads the other {number_word(len(leads[last]))}.")
+        else:
+            sentences.append(f"{last} leads in {named(leads[last])}.")
+    elif tied:
+        sentences.append(f"{named(tied).capitalize()} is tied." if len(tied) == 1 else
+                         f"{every(tied).capitalize()} sports are tied.")
+
+    bell = facts.bell(sports["football"]["games"]) if "football" in sports else None
+    if bell:
+        sentences.append("The Bell era is dead even." if bell["depauw"] == bell["wabash"] else
+                         f'{"DePauw" if bell["depauw"] > bell["wabash"] else "Wabash"} leads the Bell era.')
     return " ".join(sentences)
 
 
@@ -1400,21 +1499,22 @@ def curated_notice(noun: str, verified: str, correction: str) -> str:
     hand, when it was last verified, that it may be incomplete, and the correction form."""
     return (f'<p>Updated by hand, not automatically. {esc(noun)} last verified <time datetime="{esc(verified)}">'
             f'{esc(fmt_date(verified))}</time> and may be incomplete or out of date. See something missing or '
-            f'wrong? <a href="{esc(correction)}">Suggest a correction</a>.</p>')
+            f'wrong? <a href="{esc(correction)}">{esc(CORRECTION_LINK)}</a>.</p>')
 
 
 def alumni_footer_block(prefix: str, alumni_data: dict, endowment: dict) -> list:
-    """The alumni part of the footer: the hand-curated notice (when the records were last verified, with the
-    correction form), downloads, the enhancement link and the sources (the two audited statements and the two
-    College Navigator pages)."""
-    verified = alumni_verified_date(alumni_data, endowment)
+    """The alumni part of the footer: the hand-curated notice (when the named graduates were last verified, with
+    the correction form), downloads, the enhancement link and the sources (the two audited statements and the two
+    College Navigator pages). The date is the names' own, and says so: the endowment card carries the date of its
+    figures ("Endowment and enrollment figures verified ..."), so each date on the page says what it covers."""
+    verified = alumni_data["verified_at"]
     fy = endowment["fiscal_year"]
     sources = "\n".join(
         f'<li>{esc(name)}: <a href="{esc(endowment["schools"][key]["source_url"])}">{esc(fy)} audited financial '
         f'statements</a> · <a href="{esc(endowment["schools"][key]["enrollment"]["source_url"])}">College '
         f'Navigator (IPEDS)</a></li>' for key, name in alumni_page.SCHOOLS.items())
     return [
-        curated_notice("Records", verified, alumni_page.correction_url()),
+        curated_notice("Named graduates", verified, alumni_page.correction_url()),
         f'<p class="downloads">Download the data: <a href="{esc(prefix)}data/alumni.json">alumni.json</a> '
         f'(named graduates and their sources) · <a href="{esc(prefix)}data/endowment.json">endowment.json</a> '
         f'(endowment, enrollment and basis).</p>',
@@ -1470,7 +1570,7 @@ def site_footer(now: dt.datetime, *, prefix: str = "", data: dict | None = None,
         '<p class="footer-links">' + (f'<a href="{esc(prefix + how)}">How the numbers work</a> · ' if link_how else "") +
         own_or_link("Privacy", privacy.PATH, privacy_self) + ' · ' +
         own_or_link("Accessibility", accessibility.PATH, accessibility_self) + ' · ' +
-        f'<a href="{esc(REPO_URL)}">Built in the open: code and data on GitHub</a></p>',
+        f'<a href="{esc(REPO_URL)}">{esc(REPO_LINK)}</a></p>',
         *([f'<p>{esc(MEN_ONLY)}</p>'] if men_note else []),
         f'<p>{esc(DISCLAIMER)}</p>',
         f'<p class="copyright">{esc(copyright_line(now))}</p>',
@@ -1507,15 +1607,39 @@ def site_header(prefix: str, current: str, subtitle: str, *, title_html: str = "
     ])
 
 
+def first_year(sports: dict) -> str | None:
+    """The year of the oldest game in any sport ("1888"), or None when there is no game: a game's year is its
+    date's, or the year its season ended when it has no date (facts.game_year)."""
+    years = [int(facts.game_year(g)) for s in sports.values() for g in s["games"]]
+    return str(min(years)) if years else None
+
+
+def home_description(t: dict, n_sports: int, since: str | None) -> str:
+    """The home page's meta description, what a search result or a link preview shows: "Every men’s game DePauw
+    and Wabash have played since 1888, in seven sports. DePauw leads 538–357–20." The record is wins, losses
+    and ties with the leader's wins first ("Wabash leads 540–538–20."); level on wins, "The series is tied
+    538–538–20." Every number is read from the data."""
+    depauw, wabash = t["depauw_wins"], t["wabash_wins"]
+    record = facts.RECORD_DASH.join(f"{n:,}" for n in (max(depauw, wabash), min(depauw, wabash), t["ties"]))
+    standing = (f"The series is tied {record}." if depauw == wabash else
+                f'{"DePauw" if depauw > wabash else "Wabash"} leads {record}.')
+    return (f"Every men’s game DePauw and Wabash have played" + (f" since {since}" if since else "") +
+            f', in {number_word(n_sports)} {"sport" if n_sports == 1 else "sports"}. {standing}')
+
+
+def overall_meta(t: dict, n_sports: int, since: str | None) -> str:
+    """The line under the scoreboard: "915 games · 7 sports · since 1888"."""
+    return " · ".join([plural(t["games_played"], "game"), plural(n_sports, "sport")]
+                      + ([f"since {since}"] if since else []))
+
+
 def render_index(data: dict, checked: str | None = None, now: dt.datetime | None = None,
                  upcoming: dict | None = None, fun_facts_data: dict | None = None) -> str:
     t = data["totals"]
     sports = data["sports"]
     n_sports = len(sports)
-    summary = f"DePauw {t['depauw_wins']:,} wins, Wabash {t['wabash_wins']:,}" + \
-              (f", {plural(t['ties'], 'tie')}" if t["ties"] else "")
-    description = (f"{SUBTITLE} {summary}, across {plural(t['games_played'], 'game')} "
-                   f"in {plural(n_sports, 'sport')}.")
+    since = first_year(sports)
+    description = home_description(t, n_sports, since)
     updated = data["updated_at"]
     now = now or dt.datetime.now(dt.timezone.utc)
     today = to_eastern(now)[0].date()
@@ -1546,13 +1670,13 @@ def render_index(data: dict, checked: str | None = None, now: dt.datetime | None
         '<section class="totals" aria-labelledby="overall-h">',
         '<h2 id="overall-h">All head-to-head sports</h2>',
         board_html(t["depauw_wins"], t["wabash_wins"], t["ties"]),
-        f'<p class="overall-meta">{esc(plural(t["games_played"], "game"))} across {esc(plural(n_sports, "sport"))}</p>',
+        f'<p class="overall-meta">{esc(overall_meta(t, n_sports, since))}</p>',
         '</section>',
         bell_strip(sports["football"]["games"]) if "football" in sports else '',
         next_meeting_section(ahead, pending, sports, today),
         f'<p class="series-summary">{esc(series_summary(sports))}</p>' if series_summary(sports) else '',
         jump_list(sports),
-        f'<p class="not-included"><strong>Not included:</strong> {esc(NOT_INCLUDED)}</p>',
+        f'<p class="not-included">{esc(NOT_INCLUDED)}</p>',
         *sports_cards,
         tiger_note_html(fun_facts_data, today),
         '</main>',
@@ -1601,7 +1725,7 @@ def render_how_athletics(data: dict, rules: dict, kept: int, checked: str | None
     return how_page(
         howitworks.TITLE, description, prefix="../../", path=HOW_ATHLETICS_PATH, current="athletics",
         preview=athletics_preview(data, now, upcoming), back=("../../", BACK_ATHLETICS),
-        body=howitworks.content(data, rules, kept, sources_html=sources, not_included=NOT_INCLUDED, repo_url=REPO_URL,
+        body=howitworks.content(data, rules, kept, sources_html=sources, not_included=LEFT_OUT, repo_url=REPO_URL,
                                 bell_rules=belltimeline.rules_lines(
                                     facts.bell_seasons(data["sports"].get("football", {}).get("games", []),
                                                        to_eastern(now)[0].year),
@@ -1635,7 +1759,7 @@ def render_404(now: dt.datetime | None = None) -> str:
     # GitHub Pages serves this file for any missing path, including nested ones, so relative
     # URLs would break. It is the one page that uses root-relative URLs, built from BASE_PATH.
     return "\n".join([
-        head("Page not found | DePauw vs. Wabash", "That page does not exist.",
+        head("Page Not Found" + TITLE_SUFFIX, "That page does not exist.",
              prefix=BASE_PATH, canonical=None, noindex=True),
         '<body>',
         site_header(BASE_PATH, "", NEUTRAL_SUBTITLE),
@@ -1663,7 +1787,7 @@ def render_heist_details(data: dict, heists_data: dict, now: dt.datetime | None 
     main = heists_page.render_main(heists_data, football, back_html=back, game_href="../#football",
                                    timeline_html=timeline)
     return "\n".join([
-        head(f"{heists_page.TITLE} | DePauw vs. Wabash", description, prefix="../",
+        head(heists_page.PAGE_TITLE + TITLE_SUFFIX, description, prefix="../",
              canonical=SITE_URL + HEIST_PATH, preview=athletics_preview(data, now, upcoming or {})),
         '<body>',
         site_header("../", "athletics", SUBTITLE),
@@ -1696,7 +1820,7 @@ def render_monon_bell(data: dict, heists_data: dict | None = None, checked: str 
         holder_html=bell_now_html(b) if b and b["holder"] else "", record_html=bell_record_text(b) if b else "",
         overtime_start=OVERTIME_START)
     return "\n".join([
-        head(f"{belltimeline.TITLE} | DePauw vs. Wabash", belltimeline.description(seasons, b), prefix="../",
+        head(belltimeline.PAGE_TITLE + TITLE_SUFFIX, belltimeline.description(seasons, b), prefix="../",
              canonical=SITE_URL + belltimeline.PATH, preview=athletics_preview(data, now, upcoming),
              styles=(belltimeline.STYLESHEET,)),
         '<body>',
@@ -1743,7 +1867,7 @@ def render_bell_heist(now: dt.datetime | None = None, heists_data: dict | None =
     history = f"../{HEIST_PATH}"
     sections = [heists_page.reality_html(heists_data, to_eastern(now)[0].date(), history)] if heists_data else []
     return "\n".join([
-        head("Mission accomplished | DePauw vs. Wabash", "An entirely fictional Monon Bell mission.",
+        head("Mission Accomplished" + TITLE_SUFFIX, "An entirely fictional Monon Bell mission.",
              prefix="../", canonical=None, noindex=True),
         '<body>',
         site_header("../", "", NEUTRAL_SUBTITLE),
@@ -1752,7 +1876,7 @@ def render_bell_heist(now: dt.datetime | None = None, heists_data: dict | None =
         '<p>An entirely fictional mission.</p>',
         *[section for section in sections if section],
         '<p><a href="../#monon-bell">Check the real Bell holder</a></p>',
-        f'<p><a href="{history}">Read the real heist history</a></p>',
+        f'<p><a href="{history}">{esc(HEIST_LINK)}</a></p>',
         f'<p class="back"><a href="../">{esc(BACK_ATHLETICS)}</a> · <a href="../alumni/">{esc(BACK_ALUMNI)}</a></p>',
         '</main>', *site_footer(now, prefix="../"),
         '</body>', '</html>', '',
@@ -1817,7 +1941,7 @@ def render_csv(data: dict) -> str:
                              csv_text(CSV_NO_SITE if no_site(g) else g["location"]), csv_text(g.get("site")),
                              fmt_csv_num(g["depauw"]) if facts.has_score(g) else "",
                              fmt_csv_num(g["wabash"]) if facts.has_score(g) else "",
-                             RESULT_WORDS[g["result"]], csv_text(fmt_note(g.get("note"))),
+                             RESULT_WORDS[g["result"]], csv_text(tidy_note(g.get("note"))),
                              safe_url(g.get("boxscore")) or "", csv_text(g.get("source", "depauw")),
                              "yes" if date_known(g) else "no", "yes" if g.get("disputed") else "no",
                              "yes" if g.get("date_differs") else "no", csv_text(g.get("wabash_date")),

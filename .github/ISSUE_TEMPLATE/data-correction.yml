@@ -1,4 +1,4 @@
-name: Report a data error
+name: Suggest a data correction
 description: A game, score or record on the site looks wrong.
 title: "Data correction: "
 labels: ["data-correction"]

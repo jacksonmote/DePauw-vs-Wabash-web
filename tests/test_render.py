@@ -1,6 +1,8 @@
 """Tests for scraper/render.py, using a small made-up series file (never the real data)."""
+import csv
 import datetime as dt
 import html
+import io
 import json
 import re
 import sys
@@ -89,8 +91,9 @@ def test_totals_and_counts_come_from_the_data(tmp_path):
     t = text_of(page)
     # football 3-1-1, lacrosse 2-0 => 5 DePauw wins, 1 Wabash, 1 tie, 7 games, 2 sports
     assert "DePauw 5 wins Ties 1 tie Wabash 1 win" in t   # the board reads wins, ties, wins
-    assert "7 games across 2 sports" in t
-    assert "DePauw 5 wins, Wabash 1, 1 tie, across 7 games in 2 sports" in page
+    assert "7 games · 2 sports · since 1999" in t            # the oldest made-up game is the 1999 football tie
+    assert ('<meta name="description" content="Every men’s game DePauw and Wabash have played since 1999, in two '
+            'sports. DePauw leads 5–1–1.">') in page
 
 
 def test_card_facts(tmp_path):
@@ -162,7 +165,7 @@ def test_a_third_sport_appears_with_no_template_changes(tmp_path):
     t = text_of(page)
     assert 'id="mens-basketball"' in page and "Men’s Basketball" in t
     assert "Wabash won the last meeting" in t
-    assert "8 games across 3 sports" in t
+    assert "8 games · 3 sports · since " in t and "in three sports." in page
     assert 'href="https://depauwtigers.com/sports/mens-basketball/opponent-history/wabash/215"' in page
 
 
@@ -206,8 +209,8 @@ def test_extra_files_and_footer(tmp_path):
     t = text_of(page)
     assert "Data last changed Oct 27, 11:48 PM (Eastern time)." in t
     assert "Last checked" not in t  # no recorded check, so no claim about one
-    assert "Wabash is an all-male college" in t
-    assert "Unofficial fan site, not affiliated with DePauw University or Wabash College." in t
+    assert "Men’s sports only, since Wabash is a men’s college." in t
+    assert "An unofficial fan site, not affiliated with DePauw University or Wabash College." in t
     assert "depauwtigers.com" in t
 
 
@@ -367,18 +370,19 @@ def test_overtime_notes_are_tidied(tmp_path):
     s = sport("mens-basketball", "Men's Basketball", [
         game("1990-01-01", "W", 70, 68, note="(1ot)"), game("1991-01-01", "L", 60, 62, note="2OT"),
         game("1992-01-01", "W", 5, 4, note="(7 inn.)")])
-    _, page = build(tmp_path, {"mens-basketball": s})
+    out, page = build(tmp_path, {"mens-basketball": s})
     rows = BeautifulSoup(page, "html.parser").select("details.games tbody tr")
     cells = [row.find_all("td")[render.GAME_COLUMNS.index("Notes") - 1].get_text() for row in rows]
-    assert sorted(cells) == ["1 OT", "2 OT", "7 inn."]
+    assert sorted(cells) == ["2 OT", "7 innings", "OT"]          # one way on the page (render.fmt_note)
+    rows = csv.DictReader(io.StringIO((out / "games.csv").read_text(encoding="utf-8")))
+    assert sorted(row["note"] for row in rows) == ["1 OT", "2 OT", "7 inn."]     # the download keeps what it always held
 
 
 def test_not_included_note_sits_under_the_totals(tmp_path):
     _, page = build(tmp_path, {"football": football()})
     t = text_of(page)
-    assert ("Not included: cross country, track and field, and golf, which are multi-team events rather than "
-            "head-to-head games. Swimming and diving counts dual meets only; invitationals and championships "
-            "are left out.") in t
+    assert ("Cross country, track, and golf aren’t counted: they’re meets with many teams, not head-to-head games. "
+            "Swimming counts dual meets only.") in t
     assert page.index("overall-meta") < page.index("not-included") < page.index('class="sport"')
 
 
@@ -408,7 +412,7 @@ def test_tiles_always_share_one_row():
 def test_full_school_names_are_in_the_tab_title_and_subtitle_but_the_headline_stays_short(tmp_path):
     out, page = build(tmp_path, {"football": football()})
     assert "<title>DePauw University vs. Wabash College: All-Time Head-to-Head Records</title>" in page
-    assert 'class="subtitle">DePauw University vs. Wabash College: all-time' in page
+    assert 'class="subtitle">Every men’s game between DePauw and Wabash, from both schools’ own records.</p>' in page
     assert '<h1>DePauw vs. Wabash</h1><button id="tiger-entrance"' in page
     assert json.loads((out / "site.webmanifest").read_text())["name"] == "DePauw vs. Wabash"
 
@@ -433,7 +437,7 @@ def test_every_page_ends_its_footer_with_exactly_one_copyright_line(tmp_path, no
         assert page.count("©") == 1 and page.count(line) == 1, name
         footer = page[page.index("<footer"):page.index("</footer>")]
         assert re.findall(r"<p[^>]*>.*?</p>", footer, re.S)[-1] == f'<p class="copyright">{line}</p>', name
-        assert footer.index("Unofficial fan site") < footer.index("©"), name
+        assert footer.index("An unofficial fan site") < footer.index("©"), name
         assert "Mote Technology" not in page
 
 

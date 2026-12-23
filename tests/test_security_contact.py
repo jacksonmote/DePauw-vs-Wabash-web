@@ -73,4 +73,4 @@ def test_security_md_gives_the_same_private_address_and_nothing_private():
     assert "@" not in re.sub(r"https?://\S+", "", text)                            # no email address
     for banned in ("LLC", "Mote Technology"):
         assert banned not in text
-    assert "not affiliated" in text and "Report a data error" in text                  # says what it is, and where wrong scores go
+    assert "not affiliated" in text and "Suggest a data correction" in text                  # says what it is, and where wrong scores go

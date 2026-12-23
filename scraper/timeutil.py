@@ -7,6 +7,11 @@ from __future__ import annotations
 
 import datetime as dt
 
+# The month in a date the site prints ("Oct 29, 2026", "Sep 19, 1993"): its first three letters and no period,
+# September included ("Sep", never "Sept"). Every page's date helper reads this list or spells its own the same
+# way, and the hand-written labels in the data files follow it (tests/test_text_style.py checks them all).
+MONTH_ABBR = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
 
 def nth_sunday(year: int, month: int, n: int) -> int:
     first = dt.date(year, month, 1)

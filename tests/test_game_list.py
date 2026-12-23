@@ -79,8 +79,8 @@ def test_games_with_no_recorded_date_are_one_last_group_whatever_their_placehold
 
 
 @pytest.mark.parametrize("results, words", [
-    ("WWWWL", "DePauw 4-1"), ("LLLLLLWWWT", "Wabash 6-3-1"), ("WWLL", "Split 2-2"), ("WLT", "Split 1-1-1"),
-    ("WWT", "DePauw 2-0-1"), ("L", "Wabash 1-0"), ("TT", "Split 0-0-2"),
+    ("WWWWL", "DePauw 4–1"), ("LLLLLLWWWT", "Wabash 6–3–1"), ("WWLL", "Split 2–2"), ("WLT", "Split 1–1–1"),
+    ("WWT", "DePauw 2–0–1"), ("L", "Wabash 1–0"), ("TT", "Split 0–0–2"),
 ])
 def test_a_record_names_its_leader_first_and_counts_ties_last(results, words):
     games = [game(f"20{20 + i}-01-01", r) for i, r in enumerate(results)]
@@ -91,17 +91,17 @@ def test_a_record_names_its_leader_first_and_counts_ties_last(results, words):
 def test_the_season_by_season_list_and_the_decades_word_a_record_the_same_way():
     games = [game("2024-01-06", "W", season="2023-24"), game("2024-02-03", "W", season="2023-24"),
              game("2025-01-04", "W", season="2024-25"), game("2025-02-01", "L", season="2024-25")]
-    assert facts.season_series(games) == [("2024-25", "Split 1-1"), ("2023-24", "DePauw 2-0")]
-    assert render.decade_summary(2020, games) == f"2020s{SEP}4 games{SEP}DePauw 3-1"
+    assert facts.season_series(games) == [("2024-25", "Split 1–1"), ("2023-24", "DePauw 2–0")]
+    assert render.decade_summary(2020, games) == f"2020s{SEP}4 games{SEP}DePauw 3–1"
 
 
 def test_a_decades_summary_gives_its_name_its_count_and_its_record_from_its_own_games():
     five = [game(f"202{i}-11-14", r) for i, r in enumerate("LWWWW", 1)]
-    assert render.decade_summary(2020, five) == f"2020s{SEP}5 games{SEP}DePauw 4-1"
+    assert render.decade_summary(2020, five) == f"2020s{SEP}5 games{SEP}DePauw 4–1"
     assert render.decade_summary(1950, [game(f"195{i}-11-14", r) for i, r in enumerate("LLLLLLWWWT")]) == \
-        f"1950s{SEP}10 games{SEP}Wabash 6-3-1"
-    assert render.decade_summary(1900, five[:1], ("match", "matches")) == f"1900s{SEP}1 match{SEP}Wabash 1-0"
-    assert render.decade_summary(None, five[:2], ("meet", "meets")) == f"Date not recorded{SEP}2 meets{SEP}Split 1-1"
+        f"1950s{SEP}10 games{SEP}Wabash 6–3–1"
+    assert render.decade_summary(1900, five[:1], ("match", "matches")) == f"1900s{SEP}1 match{SEP}Wabash 1–0"
+    assert render.decade_summary(None, five[:2], ("meet", "meets")) == f"Date not recorded{SEP}2 meets{SEP}Split 1–1"
     assert render.decade_label(None) == render.UNDATED_GROUP == "Date not recorded"
     assert facts.SEPARATOR == SEP            # one separator for every dotted line (the heist cards use it too)
 
@@ -122,8 +122,8 @@ def test_the_newest_decade_is_open_every_other_group_is_closed_and_the_whole_lis
     soup = BeautifulSoup(html, "html.parser")
     assert not soup.select_one("details.games").has_attr("open")
     assert [(text, is_open, len(rows)) for text, is_open, rows in groups_of(html)] == [
-        (f"2020s{SEP}2 games{SEP}Split 1-1", True, 2), (f"2010s{SEP}1 game{SEP}DePauw 1-0", False, 1),
-        (f"1990s{SEP}1 game{SEP}Split 0-0-1", False, 1), (f"Date not recorded{SEP}1 game{SEP}DePauw 1-0", False, 1)]
+        (f"2020s{SEP}2 games{SEP}Split 1–1", True, 2), (f"2010s{SEP}1 game{SEP}DePauw 1–0", False, 1),
+        (f"1990s{SEP}1 game{SEP}Split 0–0–1", False, 1), (f"Date not recorded{SEP}1 game{SEP}DePauw 1–0", False, 1)]
     # disclosures are native: a summary first in each, no script, no tabindex, nothing but the open attribute
     for d in soup.find_all("details"):
         assert d.find(True, recursive=False).name == "summary" and set(d.attrs) <= {"class", "open"}
@@ -133,7 +133,7 @@ def test_the_newest_decade_is_open_every_other_group_is_closed_and_the_whole_lis
 def test_a_list_with_only_undated_games_opens_nothing_and_an_empty_list_has_no_group():
     html = render.games_table("mens-tennis", [game("1915-01-01", "W", date_known=False)], ("match", "matches"))
     assert [(text, is_open) for text, is_open, _ in groups_of(html)] == [
-        (f"Date not recorded{SEP}1 match{SEP}DePauw 1-0", False)]
+        (f"Date not recorded{SEP}1 match{SEP}DePauw 1–0", False)]
     assert groups_of(render.games_table("football", [])) == []
 
 
@@ -152,7 +152,7 @@ def test_every_per_game_detail_is_still_in_its_row():
                          "html.parser").select("tbody tr")
     text = [[c.get_text(" ", strip=True) for c in r.find_all(["th", "td"])] for r in rows]
     assert text[0] == ["Apr 6, 2024", "Home · Greencastle, Ind.", f"W DePauw{NB}12, Wabash{NB}5",
-                       "DePauw’s record (DePauw-Wabash): 12-5 · Wabash’s record (DePauw-Wabash): 11-5", ""]
+                       "DePauw’s record (DePauw–Wabash): 12–5 · Wabash’s record (DePauw–Wabash): 11–5", ""]
     assert text[1] == ["Nov 11, 2023", "Neutral · Indianapolis, Ind.", f"W DePauw{NB}33, Wabash{NB}30", "2 OT",
                        "Box score"]
     assert rows[1].find("a")["href"] == box
@@ -175,13 +175,13 @@ def home(site):
 
 def test_the_frozen_football_list_reads_as_expected(home):
     summaries = [d.find("summary").get_text() for d in home.select("#football details.games details")]
-    assert summaries[:3] == [f"2020s{SEP}5 games{SEP}DePauw 4-1", f"2010s{SEP}10 games{SEP}Wabash 8-2",
-                             f"2000s{SEP}10 games{SEP}Wabash 6-4"]
-    assert summaries[-1] == f"1890s{SEP}7 games{SEP}DePauw 5-2" and len(summaries) == 14
-    assert f"1950s{SEP}10 games{SEP}Wabash 5-3-2" in summaries                          # ties are counted, last
+    assert summaries[:3] == [f"2020s{SEP}5 games{SEP}DePauw 4–1", f"2010s{SEP}10 games{SEP}Wabash 8–2",
+                             f"2000s{SEP}10 games{SEP}Wabash 6–4"]
+    assert summaries[-1] == f"1890s{SEP}7 games{SEP}DePauw 5–2" and len(summaries) == 14
+    assert f"1950s{SEP}10 games{SEP}Wabash 5–3–2" in summaries                          # ties are counted, last
     last = [d.find("summary").get_text() for d in home.select("details.games > details:last-of-type")]
-    assert f"Date not recorded{SEP}64 games{SEP}Wabash 36-27-1" in last                 # baseball
-    assert f"Date not recorded{SEP}88 matches{SEP}DePauw 80-7-1" in last                # tennis
+    assert f"Date not recorded{SEP}64 games{SEP}Wabash 36–27–1" in last                 # baseball
+    assert f"Date not recorded{SEP}88 matches{SEP}DePauw 80–7–1" in last                # tennis
     assert sum(text.startswith(render.UNDATED_GROUP) for text in last) == 2             # and no other sport has one
 
 

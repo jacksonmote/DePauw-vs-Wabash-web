@@ -267,13 +267,13 @@ def content(data: dict, rules: dict, kept: int, *, sources_html: str, not_includ
     out = [
         '<section class="prose" aria-labelledby="how-h">',
         f'<h2 id="how-h">{esc(H1_ATHLETICS)}</h2>',
-        '<p>This site adds up every game DePauw and Wabash have played against each other. Here is where '
-        'the numbers come from and what the site does when the two schools’ records do not line up.</p>',
+        '<p>I built this to settle the argument with facts. Every number comes from the two schools’ own '
+        'athletics sites, and where they disagree, I show both.</p>',
 
         '<h3>Where the data comes from</h3>',
         '<p>The games are not typed in by hand. The site reads each school’s own athletics website: the '
         '“opponent history” page for each sport (every game ever recorded against the other school) and '
-        'the schedule page (upcoming games). The few corrections a person has made from other sources, such '
+        'the schedule page (upcoming games). The few corrections I’ve made from other sources, such '
         'as newspapers and yearbooks, are listed under “Rulings” below. The pages are checked automatically, '
         'and you can open any of them yourself to compare:</p>',
         f'<ul class="sources">\n{sources_html}\n</ul>',
@@ -350,7 +350,7 @@ def content(data: dict, rules: dict, kept: int, *, sources_html: str, not_includ
         'and GitHub can start a scheduled run late, so a new result may take a while to appear.</p>',
 
         '<h3>Corrections</h3>',
-        f'<p>If something looks wrong, use the “Report a data error” link on any sport card or in the footer. '
+        f'<p>If something looks wrong, use the “Suggest a correction” link on any sport card or in the footer. '
         'Changes to old games are held for review before they appear: if a school edits a result from a past season, '
         'the site keeps showing the old version until a person reviews the change'
         + (f' ({kept:,} rejected so far)' if kept else '')

@@ -27,7 +27,7 @@ from urllib.parse import urlparse
 MAX_TEXT = 200
 MAX_IMBALANCE = 1
 SCHOOLS = ("depauw", "wabash", "both")
-SCHOOL_LABELS = {"depauw": "DePauw:", "wabash": "Wabash:", "both": "Both Schools:"}
+SCHOOL_LABELS = {"depauw": "DePauw:", "wabash": "Wabash:", "both": "Both schools:"}
 _BAD_URL_CHARS = " \t\r\n\"'<>\\"
 # Words that are only true on the day they are written. A fact's text may not hold any of them as a whole word
 # (in any letter case; "snow", "known" and "nowadays" are other words): give the date or the year instead.

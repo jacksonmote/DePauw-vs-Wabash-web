@@ -98,11 +98,11 @@ def test_bell_block_sits_in_the_football_card_above_the_game_list(tmp_path):
 def test_bell_block_shows_record_holder_and_the_wikipedia_link(tmp_path):
     # made-up football(): 1999 tie, 2001 L, then three DePauw wins (2002 to 2004)
     text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", block(page(tmp_path, {}))))
-    assert "DePauw has held the Bell since 2002 (3 straight wins)" in text
+    assert "DePauw holds the Bell. 3 straight wins, since 2002." in text
     assert "Bell record since 1932" in text
     assert "Last Bell game" not in text and "Next Bell game" not in text
     html = block(page(tmp_path, {}))
-    assert '<a href="https://en.wikipedia.org/wiki/Monon_Bell">Read more on Wikipedia</a>' in html
+    assert '<a href="https://en.wikipedia.org/wiki/Monon_Bell">The Monon Bell on Wikipedia</a>' in html
 
 
 def test_bell_games_appear_only_in_the_football_cards_own_stats(tmp_path):
@@ -205,8 +205,8 @@ def test_season_by_season_only_for_sports_that_meet_more_than_once_a_year():
                   gm("2025-01-04", "W", 70, 60, season="2024-25"), gm("2025-02-01", "L", 60, 70, season="2024-25"),
                   gm("2026-01-03", "L", 60, 70, season="2025-26"), gm("2026-02-07", "L", 60, 70, season="2025-26"),
                   gm("2027-01-03", "T", 60, 60, season="2026-27"), gm("2027-02-07", "W", 61, 60, season="2026-27")]
-    assert facts.season_series(two_a_year) == [("2026-27", "DePauw 1-0-1"), ("2025-26", "Wabash 2-0"),
-                                              ("2024-25", "Split 1-1"), ("2023-24", "DePauw 2-0")]
+    assert facts.season_series(two_a_year) == [("2026-27", "DePauw 1–0–1"), ("2025-26", "Wabash 2–0"),
+                                              ("2024-25", "Split 1–1"), ("2023-24", "DePauw 2–0")]
     assert facts.season_series(real_football()) == []                       # two doubles in 129 seasons
 
 
@@ -247,10 +247,17 @@ def test_facts_that_make_no_sense_are_left_out(tmp_path):
     assert "Biggest DePauw win: DePauw 14, Wabash 5 · by 9 goals (twice, most recently Apr 1, 2022)" in text
     assert "Biggest Wabash win" not in text and "Longest Wabash win streak" not in text
     assert "Overtime" not in text and "Extra-inning" not in text
-    assert "One-score games: 1 decided by 1 goal · most recent: DePauw 9, Wabash 8" in text
+    # a sport decided by single goals names its unit, and the label then says the margin
+    assert "One-goal games: 1 · most recent: DePauw 9, Wabash 8" in text and "One-score" not in text
     tennis = [gm("2021-04-01", "W", 9, 0), gm("2022-04-01", "W", 5, 4)]
-    text = fun_text(tmp_path, "mens-tennis", sport_of("mens-tennis", "Men's Tennis", tennis, "individual matches"))
-    assert "Highest-scoring" not in text and "by 9 matches" in text and "1 decided by 1 match" in text
+    played = {**sport_of("mens-tennis", "Men's Tennis", tennis, "individual matches"), "unit": ["match", "matches"]}
+    text = fun_text(tmp_path, "mens-tennis", played)
+    assert "Highest-scoring" not in text and "by 9 matches" in text
+    # tennis is scored in matches and plays matches: "Decided by 1 match", never "One-match matches"
+    assert "Decided by 1 match: 1 · most recent: DePauw 5, Wabash 4" in text and "One-" not in text
+    ball = [gm("2021-04-01", "W", 9, 0), gm("2022-04-01", "L", 4, 5)]
+    text = fun_text(tmp_path, "baseball", sport_of("baseball", "Baseball", ball, "runs"))
+    assert "One-run games: 1 · most recent: Wabash 5, DePauw 4" in text
 
 
 def test_season_list_sits_inside_the_games_details_only_when_it_applies(tmp_path):
@@ -258,6 +265,6 @@ def test_season_list_sits_inside_the_games_details_only_when_it_applies(tmp_path
              gm("2025-01-04", "W", 70, 60, season="2024-25"), gm("2025-02-01", "L", 60, 70, season="2024-25")]
     html = render_page(tmp_path, {"mens-basketball": sport_of("mens-basketball", "Men's Basketball", games)})
     details = html[html.index('<details class="games">'):html.index("</details>")]
-    assert "<strong>2024-25:</strong> Split 1-1" in details and "<strong>2023-24:</strong> DePauw 2-0" in details
+    assert "<strong>2024-25:</strong> Split 1–1" in details and "<strong>2023-24:</strong> DePauw 2–0" in details
     assert details.index("Season by season") < details.index("<table>")
     assert "Season by season" not in render_page(tmp_path, {"football": football()})

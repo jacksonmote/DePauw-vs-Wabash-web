@@ -53,8 +53,10 @@ def counts(**kw):
 def test_a_card_says_how_its_record_was_combined(tmp_path):
     s = merged_sport("football", "Football", football()["games"], counts())
     _, html = build(tmp_path, {"football": s})
-    assert "Combined from DePauw and Wabash records: 140 games listed by both, 174 by Wabash only, " \
-           "1 by DePauw only, 0 disputed." in text_of(card(html, "football"))
+    # both schools have games the other lacks: each count is named with its page, and no zero is printed
+    assert "Both schools list 140 of these games. The others are on one page only: 174 on Wabash’s and 1 on " \
+           "DePauw’s." in text_of(card(html, "football"))
+    assert "Combined from" not in html and "disputed" not in text_of(card(html, "football"))
 
 
 def test_a_card_says_when_one_schools_page_starts_later(tmp_path):
@@ -62,8 +64,8 @@ def test_a_card_says_when_one_schools_page_starts_later(tmp_path):
              "only_since_later_start": 1}
     s = merged_sport("football", "Football", football()["games"], counts(**later))
     _, html = build(tmp_path, {"football": s})
-    assert "174 by Wabash only, 1 by DePauw only, 0 disputed. DePauw’s page lists games from 1978 on; earlier " \
-           "games come from Wabash’s page. 1 game since then is on Wabash’s page only." in text_of(card(html, "football"))
+    assert "Both schools list 140 of these games. The others are on one page only: 174 on Wabash’s (173 of them " \
+           "from before 1978, where DePauw’s page starts) and 1 on DePauw’s." in text_of(card(html, "football"))
 
 
 def coverage(**kw):
@@ -71,33 +73,43 @@ def coverage(**kw):
 
 
 def test_the_coverage_sentence_appears_only_when_the_pages_start_in_different_seasons():
-    assert "page lists" not in coverage(first_season={"depauw": "1890", "wabash": "1890"})
-    assert "page lists" not in coverage()                     # an older series.json without the stats
-    assert "page lists" in coverage(first_season={"depauw": "1978", "wabash": "1887-88"}, later_start="depauw",
-                                    only_since_later_start=0)
+    assert "page starts" not in coverage(first_season={"depauw": "1890", "wabash": "1890"})
+    assert "page starts" not in coverage()                    # an older series.json without the stats
+    assert "all from before 1978, where DePauw’s page starts" in coverage(
+        first_season={"depauw": "1978", "wabash": "1887-88"}, later_start="depauw", only_since_later_start=0)
+    # every one-school game is newer than the later page's first season: nothing to say about how far back it goes
+    assert "page starts" not in coverage(depauw_only=0, first_season={"depauw": "1978", "wabash": "1887-88"},
+                                         later_start="depauw", only_since_later_start=174)
 
 
 def test_the_coverage_sentence_counts_and_words_from_the_data():
     one_earlier = coverage(depauw_only=1, wabash_only=0, first_season={"depauw": "1966", "wabash": "1967"},
                            later_start="wabash", only_since_later_start=0)
-    assert "Wabash’s page lists games from 1967 on; the one earlier game comes from DePauw’s page." in one_earlier
-    assert "since then" not in one_earlier
+    assert one_earlier == ("Both schools list 140 of these games. The other game is on DePauw’s page only, from "
+                           "before 1967, where Wabash’s page starts.")
     tennis = render.provenance_text({"unit": ["match", "matches"], "sources": counts(
         wabash_only=88, first_season={"depauw": "1996-97", "wabash": "1915"}, later_start="depauw",
         only_since_later_start=0)})
-    assert "DePauw’s page lists matches from 1996-97 on; earlier matches come from Wabash’s page." in tennis
+    assert tennis == ("Both schools list 140 of these matches. The others are on one page only: 88 on Wabash’s "
+                      "(all from before 1996-97, where DePauw’s page starts) and 1 on DePauw’s.")
     assert "game" not in tennis
     swim = render.provenance_text({"unit": ["meet", "meets"], "sources": counts(
         wabash_only=9, first_season={"depauw": "1995-96", "wabash": "1926-27"}, later_start="depauw",
         only_since_later_start=2)})
-    assert "earlier meets come from Wabash’s page. 2 meets since then are on Wabash’s page only." in swim
+    assert "9 on Wabash’s (7 of them from before 1995-96, where DePauw’s page starts) and 1 on DePauw’s." in swim
+    only_wabash = render.provenance_text({"unit": ["meet", "meets"], "sources": counts(
+        both=30, depauw_only=0, wabash_only=9, disputed=2, date_differs=1, first_season={"depauw": "1995-96",
+        "wabash": "1926-27"}, later_start="depauw", only_since_later_start=1)})
+    assert only_wabash == ("Both schools list 30 of these meets. The other 9 are on Wabash’s page only, 8 of them "
+                           "from before 1995-96, where DePauw’s page starts. On the shared meets they differ on "
+                           "2 scores and 1 date.")
 
 
 def test_a_card_where_the_schools_agree_completely_says_so(tmp_path):
     s = merged_sport("football", "Football", football()["games"], counts(both=5, depauw_only=0, wabash_only=0))
     _, html = build(tmp_path, {"football": s})
     t = text_of(card(html, "football"))
-    assert "DePauw and Wabash records agree." in t and "Combined from" not in t
+    assert "Both schools list all 5 games, and their records agree." in t and "Combined from" not in t
 
 
 def test_dates_that_differ_are_counted_in_the_sentence_and_disputes_are_not_agreement(tmp_path):
@@ -105,13 +117,16 @@ def test_dates_that_differ_are_counted_in_the_sentence_and_disputes_are_not_agre
                                                                        disputed=2, date_differs=3))
     _, html = build(tmp_path, {"football": s})
     t = text_of(card(html, "football"))
-    assert "2 disputed." in t and "3 of the shared games have different dates in the two records." in t
-    assert "records agree" not in t
+    assert "Both schools list all 5 games. They differ on 2 scores and 3 dates." in t
+    assert "records agree" not in t and "place" not in t.split("They differ on")[1].split(".")[0]     # no zero is printed
+    three = render.provenance_text({"sources": counts(both=5, depauw_only=0, wabash_only=0, disputed=1,
+                                                      date_differs=3, place_differs=2)})
+    assert three == "Both schools list all 5 games. They differ on 1 score, 3 dates, and 2 places."     # serial comma
 
 
 def test_a_sport_with_only_one_schools_data_makes_no_claim_about_the_other(tmp_path):
     _, html = build(tmp_path, {"football": football()})
-    assert "Combined from" not in html and "records agree" not in html and "record only" not in html
+    assert "Both schools list" not in html and "records agree" not in html and "record only" not in html
 
 
 # ---- games listed by one school, disputes, dates ---------------------------------------------- #
@@ -133,11 +148,11 @@ def test_a_disputed_game_shows_both_versions(tmp_path):
     _, html = build(tmp_path, {"football": merged_sport("football", "Football", [g, ok])})
     t = text_of(card(html, "football"))
     assert "Wabash 27, DePauw 19" in t                       # the counted version stays the result
-    assert "DePauw’s record (DePauw-Wabash): 19-27 · Wabash’s record (DePauw-Wabash): 9-27" in t
+    assert "DePauw’s record (DePauw–Wabash): 19–27 · Wabash’s record (DePauw–Wabash): 9–27" in t
     flipped = game("1901-11-11", "W", 5, 3)
     flipped.update({"source": "both", "disputed": True, "wabash_version": {"result": "L", "depauw": 3, "wabash": 5}})
     _, html = build(tmp_path, {"football": merged_sport("football", "Football", [flipped, ok])})
-    assert "DePauw’s record (DePauw-Wabash): 5-3 · Wabash’s record (DePauw-Wabash): 3-5" in text_of(card(html, "football"))
+    assert "DePauw’s record (DePauw–Wabash): 5–3 · Wabash’s record (DePauw–Wabash): 3–5" in text_of(card(html, "football"))
 
 
 def test_a_game_the_schools_date_differently_shows_wabashs_date(tmp_path):
@@ -237,7 +252,7 @@ def test_every_card_and_the_footer_link_both_schools_history_and_schedule_pages(
             "DePauw history: football", "Wabash history: football",
             "DePauw schedule: football", "Wabash schedule: football"]
     c = text_of(card(html, "football"))
-    assert "Sources: DePauw history · Wabash history · DePauw schedule · Wabash schedule · Report a data error" in c
+    assert "Sources: DePauw history · Wabash history · DePauw schedule · Wabash schedule · Suggest a correction" in c
 
 
 def test_the_footer_names_both_sites_as_the_data_source(tmp_path):
@@ -558,5 +573,5 @@ def test_the_disputed_game_labels_say_whose_record_and_in_which_order(tmp_path):
     g.update({"source": "both", "disputed": True, "wabash_version": {"result": "W", "depauw": 48, "wabash": 32}})
     s = merged_sport("mens-basketball", "Men's Basketball", [g, game("1950-01-10", "W", 80, 70)])
     _, html = build(tmp_path, {"mens-basketball": s})
-    assert "DePauw’s record (DePauw-Wabash): 48-34 · Wabash’s record (DePauw-Wabash): 48-32" in text_of(card(html, "mens-basketball"))
+    assert "DePauw’s record (DePauw–Wabash): 48–34 · Wabash’s record (DePauw–Wabash): 48–32" in text_of(card(html, "mens-basketball"))
     assert "alt-score" not in html

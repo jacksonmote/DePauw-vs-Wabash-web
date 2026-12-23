@@ -159,6 +159,10 @@ CLOSE_WORD = {"mens-swimming-and-diving": "Close", "football": "Close"}
 MARGIN_IN_LABEL = {"football"}
 # A tie's score, the same on every page: "Tie 6–6" (an en dash; the two scores are equal, so no school comes first).
 TIE_FORMAT = "Tie {depauw}–{wabash}"
+# Between the numbers of a record ("60–63–9", "DePauw 5–1") and of a score written in a sentence or a note
+# ("won 16–10", "lists 205–80"): an en dash, never a hyphen. A game row's own result names both teams instead
+# ("DePauw 16, Wabash 10").
+RECORD_DASH = "–"
 UNIT = {"points": "point", "runs": "run", "goals": "goal", "individual matches": "match"}
 # Sports that meet more than once a year get a season-by-season list when at least one season in five
 # has two or more games. Football (two such seasons) and soccer don't qualify; basketball, baseball and
@@ -288,7 +292,7 @@ def meets_more_than_once_a_year(games: list) -> bool:
 
 
 def season_series(games: list) -> list:
-    """[(season, 'DePauw 2-0'), ...] newest first, for sports that meet more than once a year; [] otherwise."""
+    """[(season, 'DePauw 2–0'), ...] newest first, for sports that meet more than once a year; [] otherwise."""
     if not meets_more_than_once_a_year(games):
         return []
     per_season: dict = {}
@@ -300,14 +304,15 @@ def season_series(games: list) -> list:
 
 
 def record_words(r: dict) -> str:
-    """A short record with its leader first, ties last when there are any: 'DePauw 4-1', 'Wabash 6-3-1',
-    'Split 2-2'. `r` counts results from DePauw's side: {"W": DePauw wins, "L": Wabash wins, "T": ties}."""
-    tail = f"-{r['T']}" if r["T"] else ""
+    """A short record with its leader first, ties last when there are any: 'DePauw 4–1', 'Wabash 6–3–1',
+    'Split 2–2', with en dashes like every record on the site (RECORD_DASH). `r` counts results from DePauw's
+    side: {"W": DePauw wins, "L": Wabash wins, "T": ties}."""
+    tail = f"{RECORD_DASH}{r['T']}" if r["T"] else ""
     if r["W"] > r["L"]:
-        return f"DePauw {r['W']}-{r['L']}{tail}"
+        return f"DePauw {r['W']}{RECORD_DASH}{r['L']}{tail}"
     if r["L"] > r["W"]:
-        return f"Wabash {r['L']}-{r['W']}{tail}"
-    return f"Split {r['W']}-{r['L']}{tail}"
+        return f"Wabash {r['L']}{RECORD_DASH}{r['W']}{tail}"
+    return f"Split {r['W']}{RECORD_DASH}{r['L']}{tail}"
 
 
 def tally(games: list) -> dict:

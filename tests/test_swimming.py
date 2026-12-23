@@ -271,10 +271,11 @@ def test_a_meet_with_no_score_says_so_and_names_the_winner(site):
 def test_the_reversed_row_and_the_three_day_meet_are_explained_on_the_card(site):
     _, card = card_text(site)
     t = text(card)
-    assert "The two scores were listed in the opposite order on Wabash’s page" in t
+    assert "Wabash’s page lists these scores the other way around. The win or loss is as Wabash has it." in t
     assert ("One meet over several days. Wabash’s record also lists Mar 19, 2021 (DePauw 32, Wabash 59) and "
-            "Mar 20, 2021 (DePauw 76, Wabash 163) as separate games; they are running scores of this meet") in t
-    assert "2 rows listed as separate meets are the running score of a multi-day meet" in t
+            "Mar 20, 2021 (DePauw 76, Wabash 163) as separate meets; they are running scores of this meet") in t
+    assert ("2 rows listed as separate meets are running scores of a multi-day meet that is already counted, so "
+            "they aren’t counted again.") in t
 
 
 def test_fun_facts_say_meets_and_leave_out_the_unscored_meets(site):
@@ -295,10 +296,10 @@ def test_a_straight_win_streak_uses_the_sports_word():
 def test_the_page_notes_say_dual_meets_only(site):
     page, _ = card_text(site)
     t = text(page)
-    assert "Not included: cross country, track and field, and golf" in t
-    assert "Swimming and diving counts dual meets only; invitationals and championships are left out." in t
-    assert "swimming invitationals and championships) aren’t head-to-head" in t
-    assert "DePauw leads basketball, soccer, lacrosse, tennis, and swimming and diving." in t
+    assert "Cross country, track, and golf aren’t counted" in t and "Swimming counts dual meets only." in t
+    # which meets are left out is spelled out on the how-it-works page
+    assert "Swimming and diving counts dual meets only; invitationals and championships are left out." in render.LEFT_OUT
+    assert "Wabash leads in football and baseball. DePauw leads the other five." in t      # swimming is one of the five
 
 
 def test_the_csv_leaves_scores_blank_for_unscored_meets_and_keeps_halves(site):

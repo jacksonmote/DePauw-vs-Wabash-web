@@ -374,13 +374,13 @@ def test_the_joke_keeps_its_text_and_links_and_the_new_sections_sit_inside_it(wh
                  "knowledge of this operation.</p>",
                  "<p>An entirely fictional mission.</p>",
                  '<p><a href="../#monon-bell">Check the real Bell holder</a></p>',
-                 '<p><a href="../heist-details/">Read the real heist history</a></p>'):
+                 '<p><a href="../heist-details/">The Bell’s heist history</a></p>'):
         assert source.count(kept) == 1, kept
     # The committed file may one day carry no tags (then there is no checklist); the sample always has both sections.
     sections = [x for x in ('id="lessons"', 'id="odds"') if which == "fixture_site" or x in source]
     order = [source.index(x) for x in ("<h2>Mission accomplished</h2>", "An entirely fictional mission.",
                                         *sections, "Check the real Bell holder",
-                                        "Read the real heist history", '<p class="back">')]
+                                        "The Bell’s heist history</a>", '<p class="back">')]
     assert order == sorted(order)
     page = BeautifulSoup(source, "html.parser")
     assert [h.name for h in page.main.find_all(re.compile(r"^h\d$"))] == ["h2"] * (1 + len(sections))

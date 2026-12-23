@@ -279,7 +279,8 @@ def test_the_page_is_built_with_the_strict_csp_athletics_nav_and_share_tags(site
     html = read(site, "heist-details/index.html")
     assert "script-src" not in html and "<script" not in html
     assert '<a href="../" aria-current="page">Athletics</a>' in html
-    assert "<title>The Bell’s heist history | DePauw vs. Wabash</title>" in html
+    assert "<title>The Bell’s Heist History | DePauw vs. Wabash</title>" in html      # Title Case in the title only
+    assert f'<h2 class="heist-title">{heists.TITLE}</h2>' in html and heists.TITLE == "The Bell’s heist history"
     assert f'<link rel="canonical" href="{render.SITE_URL}heist-details/">' in html
     assert 'property="og:image"' in html
     assert "Stolen at least" in html and "Please let" not in html
@@ -290,17 +291,17 @@ def test_the_page_is_built_with_the_strict_csp_athletics_nav_and_share_tags(site
 def test_the_football_card_and_the_joke_page_link_to_the_history(site):
     home = read(site, "index.html")
     assert '<a href="heist-details/">The Bell’s heist history</a>' in home
-    assert home.count("The Bell’s heist history") == 1                       # one link, in the Fun facts list
+    assert home.count("The Bell’s heist history") == 1                       # one link, in the card's facts list
     bell = home[home.index('id="monon-bell"'):home.index("</section>", home.index('id="monon-bell"'))]
-    assert "heist-details" not in bell and "Read more on Wikipedia" in bell   # no longer in the Monon Bell block
+    assert "heist-details" not in bell and "The Monon Bell on Wikipedia" in bell   # no longer in the Monon Bell block
     football = home[home.index('id="football"'):home.index("</article>", home.index('id="football"'))]
     start = football.index('<div class="fun-facts">')
     last_item = football[start:football.index("</ul>", start)].split("<li>")[-1]
     assert last_item.startswith('<span class="fun-label">Bell heists:</span> Students from both schools have tried to steal the Bell for decades.')
     assert '<a href="heist-details/">The Bell’s heist history</a>' in last_item
-    assert football.index("Read more on Wikipedia") < football.index("heist-details/")   # the Bell block still comes first
+    assert football.index("The Monon Bell on Wikipedia") < football.index("heist-details/")   # the Bell block still comes first
     joke = read(site, "bell-heist/index.html")
-    assert '<a href="../heist-details/">Read the real heist history</a>' in joke
+    assert '<a href="../heist-details/">The Bell’s heist history</a>' in joke      # the page's one name, everywhere
     assert "Mission accomplished" in joke and "An entirely fictional mission." in joke
 
 
